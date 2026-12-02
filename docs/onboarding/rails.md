@@ -50,3 +50,13 @@ Inside an instrumented request or job, the current context is available from `Op
 Use names such as `render_completed` and `render_failed` for operations you want to monitor. Map those names to the OTLP `eventName` field. Send one terminal outcome per operation. If you configure a rollout check, emit a heartbeat from each active version even during quiet periods.
 
 See the [OpenTelemetry Ruby documentation](https://opentelemetry.io/docs/languages/ruby/) for instrumentation and version details.
+
+### JSON lines configuration
+
+The optional [Collector overlay](../../deploy/collector/rails_json.yml) reads a mounted Rails JSON Lines log file. It expects one object per line, with an RFC 3339 timestamp, a log level, and a message. The trace and span fields are optional outside instrumented work.
+
+```json
+{"timestamp":"2026-12-02T08:30:00Z","level":"ERROR","message":"Browser timed out","event":"render_failed","error_code":"browser_timeout","trace_id":"11111111111111111111111111111111","span_id":"2222222222222222"}
+```
+
+Set `RAILSDECK_RAILS_JSON_PATH`, `RAILSDECK_RAILS_LOG_SERVICE`, `RAILSDECK_RAILS_LOG_ENVIRONMENT`, and `RAILSDECK_RAILS_LOG_VERSION`. Make the chosen file readable by the Collector. Add `--config=<path-to-rails_json.yml>` after its main Collector configuration argument. This example tails new lines and keeps its position on disk. A malformed record is dropped. Test the format, permissions, and source redaction against a sample before enabling it in production.

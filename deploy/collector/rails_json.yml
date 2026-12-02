@@ -1,0 +1,43 @@
+# Merge this optional overlay with config.yml in an application-side Collector.
+receivers:
+  filelog/rails_json:
+    include: ["${env:RAILSDECK_RAILS_JSON_PATH:-/var/log/rails/app.jsonl}"]
+    start_at: end
+    storage: file_storage
+    resource:
+      service.name: ${env:RAILSDECK_RAILS_LOG_SERVICE}
+      deployment.environment.name: ${env:RAILSDECK_RAILS_LOG_ENVIRONMENT}
+      service.version: ${env:RAILSDECK_RAILS_LOG_VERSION}
+    operators:
+      - type: json_parser
+        on_error: drop
+        parse_ints: true
+        timestamp:
+          parse_from: attributes.timestamp
+          layout_type: gotime
+          layout: "2006-01-02T15:04:05.999999999Z07:00"
+        severity:
+          parse_from: attributes.level
+      - type: trace_parser
+        if: 'attributes.trace_id != nil and attributes.span_id != nil'
+        trace_id:
+          parse_from: attributes.trace_id
+        span_id:
+          parse_from: attributes.span_id
+      - type: move
+        from: attributes.message
+        to: body
+        on_error: drop
+
+processors:
+  transform/rails_event:
+    error_mode: propagate
+    log_statements:
+      - 'set(log.event_name, log.attributes["event"]) where IsString(log.attributes["event"])'
+
+service:
+  pipelines:
+    logs/rails:
+      receivers: [filelog/rails_json]
+      processors: [memory_limiter, transform/rails_event, transform/redact, batch]
+      exporters: [clickhouse]

@@ -1,6 +1,13 @@
 module Metrics
   module Dashboards
     CATALOG = {
+      "collector" => {
+        title: "Telemetry pipeline",
+        panels: {
+          "Export queue used (%)" => "railsdeck:collector_export_queue_ratio * 100",
+          "Records that could not be enqueued in five minutes" => 'sum by (instance, exporter) (increase({job="otel-collector",__name__=~"otelcol_exporter_enqueue_failed_(log_records|spans|metric_points)(_total)?"}[5m]))'
+        }
+      },
       "kubernetes" => {
         title: "Kubernetes",
         panels: {

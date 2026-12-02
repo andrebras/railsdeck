@@ -2,9 +2,9 @@ module Telemetry
   class LogFilter
     class Invalid < StandardError; end
 
-    WINDOWS = { "15m" => 15.minutes, "1h" => 1.hour, "6h" => 6.hours, "24h" => 24.hours }.freeze
+    WINDOWS = { "1m" => 1.minute, "5m" => 5.minutes, "15m" => 15.minutes, "1h" => 1.hour, "6h" => 6.hours, "24h" => 24.hours }.freeze
     SEVERITIES = { "trace" => 1, "debug" => 5, "info" => 9, "warn" => 13, "error" => 17, "fatal" => 21 }.freeze
-    BUCKET_SECONDS = { "15m" => 30, "1h" => 120, "6h" => 720, "24h" => 2880 }.freeze
+    BUCKET_SECONDS = { "1m" => 2, "5m" => 10, "15m" => 30, "1h" => 120, "6h" => 720, "24h" => 2880 }.freeze
     ENVIRONMENT = <<~SQL.squish.freeze
       coalesce(nullIf(ResourceAttributes['deployment.environment.name'], ''), ResourceAttributes['deployment.environment'])
     SQL

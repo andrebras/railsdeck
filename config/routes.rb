@@ -12,6 +12,7 @@ Rails.application.routes.draw do
   namespace :integrations do
     get "github_actions", to: "github_actions#index"
     post "github_actions/webhook", to: "github_actions#receive"
+    get "github_actions/metrics", to: "runner_metrics#show"
   end
   resources :errors, only: :index do
     post :resolve, on: :collection
@@ -22,5 +23,5 @@ Rails.application.routes.draw do
   resources :log_metrics, only: %i[ index show new create ]
 
   get "up" => "rails/health#show", as: :rails_health_check
-  root "logs#index"
+  root "services#index"
 end

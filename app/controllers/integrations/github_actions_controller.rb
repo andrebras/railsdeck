@@ -57,7 +57,7 @@ module Integrations
     end
 
     def repositories
-      ENV.fetch("RAILSDECK_GITHUB_REPOSITORIES", "").split(",").map { |name| name.strip.downcase }.reject(&:blank?)
+      RunnerJob.configured_repositories
     end
 
     def timestamp(value)

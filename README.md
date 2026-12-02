@@ -132,3 +132,5 @@ To preview a different retention period for searchable logs, run `./script/confi
 See the [Rails onboarding guide](docs/onboarding/rails.md) for request, job, SQL, and log correlation setup.
 
 The [pilot checklist](docs/pilot.md) covers the evidence needed before replacing an existing monitoring workflow.
+
+For service and environment overrides, copy [the routing policy example](deploy/log-routing/example.json) and run `./script/configure_log_routing PATH` before applying it with `--apply`. The preview shows the latest fifteen minutes of events and estimated searchable volumes. Always retain error-severity logs. A rule applies its retention to incoming searchable rows. On first activation the policy's default retention also applies to historic searchable rows. Use this same command for later policy changes.

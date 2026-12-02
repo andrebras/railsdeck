@@ -2,7 +2,7 @@ module Metrics
   class Series
     attr_reader :label, :value, :segments
 
-    LABELS = %w[namespace cl_name instance aws_distribution_id aws_instance_id].freeze
+    LABELS = %w[exporter namespace cl_name instance aws_distribution_id aws_instance_id].freeze
 
     def initialize(record, from:, to:)
       labels = record.fetch("metric")

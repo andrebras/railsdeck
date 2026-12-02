@@ -1,0 +1,8 @@
+scrape_configs:
+  - job_name: railsdeck-github-runners
+    scheme: https
+    metrics_path: /integrations/github_actions/metrics
+    authorization:
+      credentials_file: /run/secrets/railsdeck_internal_metrics_token
+    static_configs:
+      - targets: ["railsdeck.example.com:443"]

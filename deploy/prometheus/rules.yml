@@ -10,3 +10,26 @@ groups:
         annotations:
           summary: RailsDeck Collector metrics are unavailable
           description: The OpenTelemetry Collector has been unreachable by Prometheus for two minutes.
+      - record: railsdeck:collector_export_queue_ratio
+        expr: |
+          max by (instance, exporter) ({job="otel-collector",__name__=~"otelcol_exporter_queue_size(_batches)?"})
+            / clamp_min(max by (instance, exporter) ({job="otel-collector",__name__=~"otelcol_exporter_queue_capacity(_batches)?"}), 1)
+      - alert: RailsDeckCollectorQueueSaturated
+        expr: railsdeck:collector_export_queue_ratio > 0.8
+        for: 5m
+        labels:
+          service: railsdeck
+          severity: warning
+        annotations:
+          summary: RailsDeck Collector export queue is above 80%
+      - alert: RailsDeckCollectorDroppedTelemetry
+        expr: |
+          sum by (instance, exporter) (
+            increase({job="otel-collector",__name__=~"otelcol_exporter_enqueue_failed_(log_records|spans|metric_points)(_total)?"}[5m])
+          ) > 0
+        for: 1m
+        labels:
+          service: railsdeck
+          severity: critical
+        annotations:
+          summary: RailsDeck Collector failed to enqueue telemetry

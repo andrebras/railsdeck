@@ -1,0 +1,110 @@
+#!/usr/bin/env python3
+"""Preview or apply service and environment routing for searchable logs."""
+import argparse
+import json
+from pathlib import Path
+import subprocess
+
+
+ROOT = Path(__file__).resolve().parent.parent
+ENVIRONMENT = (
+    "coalesce(nullIf(ResourceAttributes['deployment.environment.name'], ''), "
+    "ResourceAttributes['deployment.environment'])"
+)
+SAMPLE_HASH = "cityHash64(toString(Timestamp), ServiceName, TraceId, SpanId, Body, EventName) % 100"
+
+
+def clickhouse(query, bindings=(), capture=False):
+    return subprocess.run(
+        [
+            "docker", "compose", "exec", "-T", "clickhouse", "/bin/sh", "-ec",
+            'clickhouse-client --user railsdeck_admin --password "$CLICKHOUSE_PASSWORD" "$@"',
+            "railsdeck", "--query", query, *bindings,
+        ],
+        cwd=ROOT, check=True, text=True, capture_output=capture,
+    ).stdout
+
+
+def setting(record, key, minimum, maximum):
+    value = record[key]
+    if type(value) is not int or not minimum <= value <= maximum:
+        raise ValueError(f"{key} must be an integer from {minimum} to {maximum}")
+    return value
+
+
+def name(record, key, maximum):
+    value = record[key]
+    if not isinstance(value, str) or not value.strip() or len(value.encode()) > maximum or "\0" in value:
+        raise ValueError(f"{key} must be a non-empty UTF-8 name up to {maximum} bytes")
+    return value
+
+
+def policy(path):
+    config = json.loads(path.read_text(encoding="utf-8"))
+    defaults, rules = config["defaults"], config["rules"]
+    if not isinstance(rules, list) or len(rules) > 25:
+        raise ValueError("Provide up to 25 exact service and environment rules")
+
+    default_sample = setting(defaults, "sample_percent", 0, 100)
+    default_retention = setting(defaults, "retention_days", 1, 30)
+    samples, retentions, bindings = [], [], []
+    seen = set()
+
+    for index, rule in enumerate(rules):
+        service = name(rule, "service", 200)
+        environment = name(rule, "environment", 100)
+        if (service, environment) in seen:
+            raise ValueError(f"Duplicate rule for {service!r} in {environment!r}")
+        seen.add((service, environment))
+
+        match = f"ServiceName = {{service_{index}:String}} AND ({ENVIRONMENT}) = {{environment_{index}:String}}"
+        samples.extend((match, str(setting(rule, "sample_percent", 0, 100))))
+        retentions.extend((match, str(setting(rule, "retention_days", 1, 30))))
+        bindings.extend((f"--param_service_{index}={service}", f"--param_environment_{index}={environment}"))
+
+    sample = f"multiIf({', '.join((*samples, str(default_sample)))})" if samples else str(default_sample)
+    retention = f"multiIf({', '.join((*retentions, str(default_retention)))})" if retentions else str(default_retention)
+    return sample, retention, default_retention, bindings
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("policy", type=Path)
+    parser.add_argument("--apply", action="store_true")
+    args = parser.parse_args()
+    try:
+        sample, retention, default_retention, bindings = policy(args.policy)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        parser.error(str(error))
+
+    keep = f"SeverityNumber >= 17 OR ({SAMPLE_HASH}) < ({sample})"
+    clickhouse(f"""
+        SELECT ServiceName AS service, {ENVIRONMENT} AS environment,
+          ({retention}) AS retention_days, count() AS ingested,
+          countIf({keep}) AS would_keep, count() - countIf({keep}) AS would_exclude
+        FROM railsdeck.otel_logs_before_sampling
+        WHERE Timestamp >= now() - INTERVAL 15 MINUTE
+        GROUP BY service, environment, retention_days
+        ORDER BY ingested DESC
+        LIMIT 50
+        FORMAT PrettyCompact
+    """, bindings)
+
+    if not args.apply:
+        print("Preview only. Add --apply to change future routing. The initial default applies to existing searchable rows.")
+        return
+
+    # Keep the first default for pre-existing rows and write each future row's chosen retention explicitly.
+    clickhouse(f"ALTER TABLE railsdeck.otel_logs ADD COLUMN IF NOT EXISTS RetentionDays UInt16 DEFAULT {default_retention}")
+    clickhouse(f"""
+        ALTER TABLE railsdeck.searchable_logs MODIFY QUERY
+        SELECT *, toUInt16({retention}) AS RetentionDays
+        FROM railsdeck.otel_logs_before_sampling
+        WHERE {keep}
+    """, bindings)
+    clickhouse("ALTER TABLE railsdeck.otel_logs MODIFY TTL toDateTime(Timestamp) + toIntervalDay(RetentionDays)")
+    print("Service and environment routing is active. Archive and metric-input retention are unchanged.")
+
+
+if __name__ == "__main__":
+    main()

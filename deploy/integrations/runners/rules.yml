@@ -1,0 +1,11 @@
+groups:
+  - name: github-runner-queues
+    rules:
+      - alert: RailsDeckRunnerQueueBackedUp
+        expr: railsdeck_runner_oldest_queued_seconds > 720
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: GitHub runner queue is backed up for {{ $labels.repository }}
+          description: The oldest received queued event has been waiting more than 12 minutes.

@@ -1,0 +1,14 @@
+{
+  "defaults": {
+    "sample_percent": 100,
+    "retention_days": 7
+  },
+  "rules": [
+    {
+      "service": "screenshot-server",
+      "environment": "staging",
+      "sample_percent": 25,
+      "retention_days": 3
+    }
+  ]
+}

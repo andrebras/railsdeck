@@ -32,7 +32,7 @@
   </div>
   <div>
     <%= form.label :window, "Time range" %>
-    <%= form.select :window, [["Last 15 minutes", "15m"], ["Last hour", "1h"], ["Last 6 hours", "6h"], ["Last day", "24h"]], { selected: @filter&.window } %>
+    <%= form.select :window, Telemetry::LogFilter::WINDOWS.map { |key, duration| ["Last #{duration.inspect}", key] }, { selected: @filter&.window || "15m" } %>
   </div>
   <div>
     <%= form.label :event, "Event name" %>

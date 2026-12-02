@@ -14,6 +14,12 @@ query() {
     'clickhouse-client --user railsdeck_admin --password "$CLICKHOUSE_PASSWORD" --query "$1"' railsdeck "$1"
 }
 
+if [[ $(query "SELECT count() FROM system.columns WHERE database = 'railsdeck' AND table = 'otel_logs' AND name = 'RetentionDays'") != 0 ]]; then
+  printf '%s\n' 'Service and environment routing is active. Apply updates with script/configure_log_routing.' >&2
+  exit 2
+fi
+
+
 query "SELECT count() AS records_older_than_limit FROM railsdeck.otel_logs WHERE Timestamp < now() - INTERVAL $days DAY"
 if [[ "$mode" == --apply ]]; then
   query "ALTER TABLE railsdeck.otel_logs MODIFY TTL toDateTime(Timestamp) + INTERVAL $days DAY"
