@@ -3,77 +3,91 @@
   <h1>Logs</h1>
 </header>
 
-<%= form_with url: logs_path, method: :get, class: "filters" do |form| %>
-  <div>
-    <%= form.label :q, "Message contains" %>
-    <%= form.search_field :q, value: @filter&.text, maxlength: 300 %>
-  </div>
-  <% if @filter&.pattern %>
-    <div>
-      <%= form.label :pattern, "Message pattern" %>
-      <%= form.text_field :pattern, value: @filter.pattern, maxlength: 600 %>
+<%= form_with url: logs_path, method: :get, class: "log-search" do |form| %>
+  <div class="log-search-primary">
+    <div class="log-query">
+      <%= form.label :q, "Search messages" %>
+      <%= form.search_field :q, value: @filter&.text, placeholder: "e.g. connection timeout", maxlength: 300 %>
     </div>
-  <% end %>
-  <div>
-    <%= form.label :service %>
-    <%= form.text_field :service, value: @filter&.service, maxlength: 200 %>
-  </div>
-  <div>
-    <%= form.label :environment %>
-    <%= form.text_field :environment, value: @filter&.environment, maxlength: 100 %>
-  </div>
-  <div>
-    <%= form.label :version %>
-    <%= form.text_field :version, value: @filter&.version, maxlength: 200 %>
-  </div>
-  <div>
-    <%= form.label :severity %>
-    <%= form.select :severity, Telemetry::LogFilter::SEVERITIES.keys.map { |level| [level.capitalize, level] }, { include_blank: "All severities", selected: @filter&.severity } %>
-  </div>
-  <div>
-    <%= form.label :window, "Time range" %>
-    <%= form.select :window, Telemetry::LogFilter::WINDOWS.map { |key, duration| ["Last #{duration.inspect}", key] }, { selected: @filter&.window || "15m" } %>
-  </div>
-  <div>
-    <%= form.label :event, "Event name" %>
-    <%= form.text_field :event, value: @filter&.event, maxlength: 200 %>
-  </div>
-  <div>
-    <%= form.label :attribute, "Attribute key" %>
-    <%= form.text_field :attribute, value: @filter&.attribute, maxlength: 200 %>
-  </div>
-  <div>
-    <%= form.label :value, "Attribute value" %>
-    <%= form.text_field :value, value: @filter&.value, maxlength: 300 %>
-  </div>
-  <div>
-    <%= form.label :source, "Source" %>
-    <%= form.select :source, [["Searchable logs", "searchable"], ["Archive", "archive"], ["Restored", "restored"]], { selected: @source } %>
-  </div>
-  <div>
-    <%= form.label :restore_id, "Restore ID (restored logs only)" %>
-    <%= form.text_field :restore_id, value: @restore_id, maxlength: 36 %>
-  </div>
-  <% unless @live %>
     <div>
-      <%= form.label :before, "End time (UTC, optional)" %>
-      <%= form.datetime_local_field :before, value: (params[:before].present? ? @filter&.to&.utc&.strftime("%Y-%m-%dT%H:%M:%S") : nil), step: 1 %>
+      <%= form.label :service %>
+      <%= form.text_field :service, value: @filter&.service, placeholder: "All services", maxlength: 200, list: "log-services" %>
+      <datalist id="log-services">
+        <% Array(@entries).map { |entry| entry["service"] }.uniq.sort.each do |service| %>
+          <option value="<%= service %>"></option>
+        <% end %>
+      </datalist>
     </div>
-    <% if params[:after].present? && @filter %>
+    <div>
+      <%= form.label :severity %>
+      <%= form.select :severity, Telemetry::LogFilter::SEVERITIES.keys.map { |level| [level.capitalize, level] }, { include_blank: "All severities", selected: @filter&.severity } %>
+    </div>
+    <div>
+      <%= form.label :window, "Time range" %>
+      <%= form.select :window, Telemetry::LogFilter::WINDOWS.map { |key, duration| ["Last #{duration.inspect}", key] }, { selected: @filter&.window || "15m" } %>
+    </div>
+    <%= form.submit "Search" %>
+  </div>
+  <% advanced_open = @error.present? || @source != "searchable" || params[:after].present? %>
+  <details class="advanced-filters" <%= "open" if advanced_open %>>
+    <summary>More filters</summary>
+    <div class="filters">
+      <% { environment: ["Environment", 100], version: ["Version", 200], event: ["Event name", 200],
+           attribute: ["Attribute key", 200], value: ["Attribute value", 300] }.each do |key, (label, maximum)| %>
+        <div>
+          <%= form.label key, label %>
+          <%= form.text_field key, value: @filter&.public_send(key), maxlength: maximum %>
+        </div>
+      <% end %>
+      <% if @filter&.pattern %>
+        <div><%= form.label :pattern, "Message pattern" %><%= form.text_field :pattern, value: @filter.pattern, maxlength: 600 %></div>
+      <% end %>
       <div>
-        <%= form.label :after, "Start time (UTC)" %>
-        <%= form.datetime_local_field :after, value: @filter.from.utc.strftime("%Y-%m-%dT%H:%M:%S"), step: 1 %>
+        <%= form.label :source, "Source" %>
+        <%= form.select :source, [["Searchable logs", "searchable"], ["Archive", "archive"], ["Restored", "restored"]], { selected: @source } %>
       </div>
-    <% end %>
-  <% end %>
-  <% if @source == "searchable" && !@live %>
-    <div>
-      <%= form.label :facet, "Break down by" %>
-      <%= form.select :facet, Telemetry::LogFacets::DIMENSIONS.map { |key, (name, _)| [name, key] }, { selected: @facet, include_blank: "None" } %>
+      <div><%= form.label :restore_id, "Restore ID (restored logs only)" %><%= form.text_field :restore_id, value: @restore_id, maxlength: 36 %></div>
+      <% unless @live %>
+        <div>
+          <%= form.label :before, "End time (UTC, ISO 8601)" %>
+          <%= form.text_field :before, value: params[:before].present? ? @filter&.to&.iso8601(6) : nil, placeholder: "Now", maxlength: 35 %>
+        </div>
+        <div>
+          <%= form.label :after, "Start time (UTC, ISO 8601)" %>
+          <%= form.text_field :after, value: params[:after].present? ? @filter&.from&.iso8601(6) : nil, placeholder: "Use selected range", maxlength: 35 %>
+        </div>
+        <% if @source == "searchable" %>
+          <div>
+            <%= form.label :facet, "Break down by" %>
+            <%= form.select :facet, Telemetry::LogFacets::DIMENSIONS.map { |key, (name, _)| [name, key] }, { selected: @facet, include_blank: "None" } %>
+          </div>
+        <% end %>
+      <% end %>
+    </div>
+  </details>
+  <% if @live %><%= form.hidden_field :live, value: "1" %><% end %>
+<% end %>
+
+<% if @filter %>
+  <% chips = { service: @filter.service, environment: @filter.environment, severity: @filter.severity,
+       version: @filter.version, event: @filter.event, pattern: @filter.pattern, q: @filter.text,
+       attribute: (@filter.attribute && "#{@filter.attribute} = #{@filter.value}"),
+       before: (params[:before].present? ? @filter.to.strftime("%H:%M:%S UTC") : nil) }.compact %>
+  <% if chips.any? %>
+    <div class="filter-chips" aria-label="Active filters">
+      <% chips.each do |key, value| %>
+        <% cleared = { key => nil } %>
+        <% cleared[:value] = nil if key == :attribute %>
+        <% cleared[:after] = nil if key == :before %>
+        <% cleared[:before] = nil if params[:before].blank? %>
+        <%= link_to logs_path(log_navigation(@filter, **cleared)),
+          aria: { label: "Remove #{key == :q ? 'message' : key} filter" } do %>
+          <%= key == :q ? "Message" : key.to_s.humanize %> <strong><%= truncate(value, length: 60) %></strong> <span aria-hidden="true">×</span>
+        <% end %>
+      <% end %>
+      <%= link_to "Clear filters", logs_path(window: @filter.window, source: @source, restore_id: @restore_id), class: "plain-link" %>
     </div>
   <% end %>
-  <% if @live %><%= form.hidden_field :live, value: "1" %><% end %>
-  <%= form.submit "Search" %>
 <% end %>
 
 <% if @source == "searchable" && @filter && @saved_views %>
@@ -84,21 +98,29 @@
     <% else %>
       <%= link_to "Live view", logs_path(filter_parameters.merge(live: "1")) %>
     <% end %>
-    <% if Current.user.operator? %>
-      <%= link_to "Create alert", new_log_alert_path(@filter.to_params) %>
-      <%= link_to "Create metric", new_log_metric_path(@filter.to_params) %>
-      <%= link_to "Set up release check", new_release_policy_path(@filter.to_params) %>
-    <% end %>
-    <% @saved_views.each do |view| %>
-      <%= link_to view.name, logs_path(view.filters) %>
-      <%= button_to "Remove", saved_view_path(view), method: :delete, class: "secondary", aria: { label: "Remove #{view.name}" } %>
-    <% end %>
-    <%= form_with url: saved_views_path do |form| %>
-      <% @filter.to_params.except(:before, :after).each do |name, value| %>
-        <%= form.hidden_field name, value: value, id: nil %>
+    <details class="action-menu">
+      <summary>Use this search</summary>
+      <% if Current.user.operator? %>
+        <%= link_to "Create alert", new_log_alert_path(@filter.to_params) %>
+        <%= link_to "Create metric", new_log_metric_path(@filter.to_params) %>
+        <%= link_to "Set up release check", new_release_policy_path(@filter.to_params) %>
       <% end %>
-      <%= form.text_field :name, aria: { label: "Saved view name" }, placeholder: "View name", required: true, maxlength: 80 %>
-      <%= form.submit "Save view" %>
+      <%= form_with url: saved_views_path do |form| %>
+        <% filter_parameters.each do |name, value| %>
+          <%= form.hidden_field name, value: value, id: nil %>
+        <% end %>
+        <%= form.text_field :name, aria: { label: "Saved view name" }, placeholder: "View name", required: true, maxlength: 80 %>
+        <%= form.submit "Save view" %>
+      <% end %>
+    </details>
+    <% if @saved_views.any? %>
+      <details class="action-menu">
+        <summary>Saved views</summary>
+        <% @saved_views.each do |view| %>
+          <div class="saved-view-item"><%= link_to view.name, logs_path(view.filters) %>
+            <%= button_to "Remove", saved_view_path(view), method: :delete, class: "secondary", aria: { label: "Remove #{view.name}" } %></div>
+        <% end %>
+      </details>
     <% end %>
   </section>
 <% end %>

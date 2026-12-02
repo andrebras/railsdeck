@@ -1,16 +1,24 @@
 <% content_for :title, "Services · RailsDeck" %>
 <header class="page-header">
   <h1>Services</h1>
+  <div class="page-actions">
+    <%= link_to "Open logs", logs_path, class: "button-link secondary" %>
+    <% if Current.user.operator? %><%= link_to "Connect a service", "#connect-service", class: "button-link" %><% end %>
+  </div>
 </header>
 
 <% if @error %>
   <p class="notice notice-error" role="alert"><%= @error %></p>
 <% elsif @services.empty? %>
-  <p class="notice">No services sent logs or traces in this time range.</p>
+  <div class="empty-state">
+    <h2>Waiting for telemetry</h2>
+    <p>No services sent logs or traces in the selected window.</p>
+    <%= link_to "Check last hour", services_path(window: "1h"), class: "secondary button-link" unless @filter.window == "1h" %>
+  </div>
 <% else %>
   <div class="table-wrap">
     <table>
-      <thead><tr><th scope="col">Service</th><th scope="col">Environment</th><th scope="col">Logs</th><th scope="col">Spans</th></tr></thead>
+      <thead><tr><th scope="col">Service</th><th scope="col">Environment</th><th scope="col">Logs</th><th scope="col">Spans</th><th scope="col">Investigate</th></tr></thead>
       <tbody>
         <% @services.each do |entry| %>
           <% scope = @filter.to_params.merge(service: entry.fetch("service"), environment: entry.fetch("environment")) %>
@@ -19,6 +27,7 @@
             <td><%= entry.fetch("environment").presence || "Unspecified" %></td>
             <td><%= number_with_delimiter(entry.fetch("log_events")) %></td>
             <td><%= number_with_delimiter(entry.fetch("spans")) %></td>
+            <td><%= link_to "View logs", logs_path(scope), aria: { label: "View logs for #{entry.fetch('service')}" } %></td>
           </tr>
         <% end %>
       </tbody>
@@ -26,8 +35,22 @@
   </div>
 <% end %>
 
-<section class="service-connect" aria-labelledby="connect-service">
-  <h2 id="connect-service">Connect a service</h2>
-  <p>Send OTLP logs or spans with a <code>service.name</code>, <code>deployment.environment.name</code>, and <code>service.version</code>. Use the Collector endpoint and a bearer token from your installation.</p>
-  <p><%= link_to "Rails setup guide", "https://github.com/andrebras/railsdeck/blob/main/docs/onboarding/rails.md", rel: "noopener" %></p>
-</section>
+<% if Current.user.operator? %>
+  <section class="service-connect" aria-labelledby="connect-service">
+    <h2 id="connect-service">Connect a service</h2>
+    <div class="connect-grid">
+      <div>
+        <h3>Try the local installation</h3>
+        <p>From the RailsDeck checkout, send a sample failed job and its trace, then refresh this page.</p>
+        <pre><code>OTLP_TOKEN="$(sed -n 's/^OTLP_TOKEN=//p' .env)" ./script/send_demo_telemetry</code></pre>
+        <%= link_to "Refresh services", services_path(window: @filter&.window || "15m") %>
+      </div>
+      <div>
+        <h3>Connect your application</h3>
+        <p>Use your Collector’s OTLP endpoint and bearer token. Set the service name, environment, and release version so you can find them here.</p>
+        <%= link_to "Rails setup guide", "https://github.com/andrebras/railsdeck/blob/main/docs/onboarding/rails.md",
+          rel: "noopener" %>
+      </div>
+    </div>
+  </section>
+<% end %>

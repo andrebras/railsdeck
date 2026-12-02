@@ -11,7 +11,8 @@ class LogsController < ApplicationController
 
     @saved_views = Current.user.saved_views.order(:name, :id)
     logs = Telemetry::Logs.new(source: @source, restore_id: @restore_id)
-    entries = logs.search(@filter)
+    @page = @live ? 1 : page_number
+    entries = logs.search(@filter, page: @page)
     @more_results = entries.size > Telemetry::Logs::LIMIT
     @entries = entries.first(Telemetry::Logs::LIMIT)
     unless @live
@@ -25,5 +26,18 @@ class LogsController < ApplicationController
   rescue Telemetry::Client::Unavailable => error
     @error = error.message
     render :index, status: :service_unavailable
+  end
+
+  private
+
+  def page_number
+    return 1 if params[:page].blank?
+
+    number = Integer(params[:page], exception: false)
+    unless number&.between?(1, Telemetry::Logs::MAX_PAGE) && (number == 1 || params[:before].present?)
+      raise Telemetry::LogFilter::Invalid, "Choose a page from the current search results."
+    end
+
+    number
   end
 end

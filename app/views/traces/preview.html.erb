@@ -1,0 +1,10 @@
+<%= turbo_frame_tag @preview_frame, target: "_top" do %>
+  <% if @error %>
+    <p class="notice notice-error" role="alert"><%= @error %></p>
+  <% elsif @spans.empty? %>
+    <p>No spans for this trace were found in the selected time range.</p>
+  <% else %>
+    <p><%= pluralize(@spans.size, "span") %><%= " shown" if @span_limit_reached %> · <%= link_to "Open full trace", trace_path(@trace_id, log_navigation(@origin)) %></p>
+    <%= render "spans", spans: @spans %>
+  <% end %>
+<% end %>

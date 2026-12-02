@@ -37,6 +37,12 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
     trace_href = css_select("a").find { |link| link["href"].start_with?(trace_path(trace_id)) }&.[]("href")
     assert trace_href, "The filtered log should link to its trace"
     assert_select "h2", text: "Matching logs over time"
+    assert_select ".histogram-hit-targets a[href*='after=']"
+    assert_select "a", text: "Surrounding logs"
+    get trace_href, headers: { "Turbo-Frame" => "log-trace-0" }
+    assert_response :success
+    assert_select "turbo-frame#log-trace-0", text: /RenderScreenshotJob/
+
     get logs_path, params: filters.merge(facet: "pattern")
     assert_response :success
     assert_select "h2", text: "Top message pattern values"
@@ -155,6 +161,33 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
     assert_in_delta 130, alert.last_metric_value
     Telemetry::EvaluateLogAlert.new.call(alert, now: now + 5.minutes)
     assert_equal "awaiting_samples", alert.reload.state
+  end
+
+  test "paginates a pinned search without repeating events from the first page" do
+    skip "Set RAILSDECK_TELEMETRY_INTEGRATION=1 with the Collector and ClickHouse running" unless ENV["RAILSDECK_TELEMETRY_INTEGRATION"] == "1"
+    sign_in_as users(:one)
+    service = "paging-test-#{SecureRandom.hex(5)}"
+    now = Time.current
+    send_release_events(service, "preview", Array.new(104) { |index| "page-event-#{index}" }, now - 1.minute)
+
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 15
+    filter = Telemetry::LogFilter.new({ service: service, before: now.iso8601(6) }, now: now)
+    until Telemetry::Logs.new.count(filter) == 104
+      flunk "Expected all pagination fixtures in storage" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+      sleep 0.3
+    end
+
+    get logs_path, params: filter.to_params
+    assert_response :success
+    first_page = css_select(".log-table summary").map(&:text)
+    assert_equal 100, first_page.size
+    next_page = css_select("a").find { |link| link.text == "Older logs" }
+    assert next_page
+    get next_page["href"]
+    assert_response :success
+    second_page = css_select(".log-table summary").map(&:text)
+    assert_equal 4, second_page.size
+    assert_empty first_page & second_page
   end
 
   private

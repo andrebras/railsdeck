@@ -1,5 +1,5 @@
 <div class="table-wrap">
-  <table>
+  <table class="log-table">
     <thead>
       <tr>
         <th scope="col">Time (UTC)</th>
@@ -10,20 +10,48 @@
       </tr>
     </thead>
     <tbody>
-      <% entries.each do |entry| %>
+      <% entries.each_with_index do |entry, index| %>
+        <% trace_id = entry.fetch("trace_id") %>
+        <% trace_link = link_traces && Telemetry::Traces::ID_PATTERN.match?(trace_id) && trace_id != "0" * 32 %>
         <tr>
           <td class="timestamp"><time datetime="<%= entry.fetch("timestamp") %>"><%= entry.fetch("timestamp")[11, 12] %></time></td>
-          <td><%= entry.fetch("severity").presence || "Unspecified" %></td>
-          <td><%= entry.fetch("service").presence || "Unknown" %></td>
+          <% severity = Telemetry::LogFilter::SEVERITIES.keys[(entry.fetch("severity_number").to_i - 1) / 4] if entry.fetch("severity_number").to_i.between?(1, 24) %>
+          <td><span class="severity severity-<%= severity %>"><%= entry.fetch("severity").presence || severity&.upcase || "—" %></span></td>
+          <td class="log-service">
+            <% if link_traces && entry["service"].present? %>
+              <%= link_to entry["service"], logs_path(log_navigation(filter, service: entry["service"])) %>
+            <% else %>
+              <%= entry.fetch("service").presence || "Unknown" %>
+            <% end %>
+            <% if entry["environment"].present? %><small><%= entry["environment"] %></small><% end %>
+          </td>
           <td>
             <details>
               <summary><%= truncate(entry.fetch("body"), length: 240).presence || entry.fetch("event_name").presence || "Empty message" %></summary>
               <pre><%= entry.fetch("body") %></pre>
+              <% if link_traces %>
+                <%= link_to "Surrounding logs", logs_path(surrounding_logs(filter, entry)) %>
+              <% end %>
+              <% if trace_link %>
+                <details class="trace-preview">
+                  <summary>Preview trace</summary>
+                  <%= turbo_frame_tag "log-trace-#{index}", src: trace_path(trace_id, log_navigation(filter)), loading: :lazy, target: "_top" do %>
+                    <p>Loading trace…</p>
+                  <% end %>
+                </details>
+              <% end %>
               <% if entry.fetch("attributes").any? %>
                 <dl>
                   <% entry.fetch("attributes").sort.each do |key, value| %>
                     <dt><%= key %></dt>
-                    <dd><%= value %></dd>
+                    <dd>
+                      <% if link_traces && key.bytesize <= 200 && value.present? && value.strip == value && value.bytesize <= 300 %>
+                        <%= link_to value, logs_path(log_navigation(filter, attribute: key, value: value)),
+                          title: "Filter logs by #{key}" %>
+                      <% else %>
+                        <%= value %>
+                      <% end %>
+                    </dd>
                   <% end %>
                 </dl>
               <% end %>
@@ -31,8 +59,8 @@
           </td>
           <% if link_traces %>
             <td>
-              <% if Telemetry::Traces::ID_PATTERN.match?(entry.fetch("trace_id")) && entry.fetch("trace_id") != "0" * 32 %>
-                <%= link_to "View trace", trace_path(entry.fetch("trace_id"), filter.to_params) %>
+              <% if trace_link %>
+                <%= link_to "View trace", trace_path(entry.fetch("trace_id"), log_navigation(filter, page: request.query_parameters["page"])) %>
               <% else %>
                 <span aria-label="No trace">—</span>
               <% end %>

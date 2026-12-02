@@ -1,6 +1,6 @@
 <% content_for :title, "Trace · RailsDeck" %>
 <header class="page-header">
-  <%= link_to "Back to logs", logs_path(@origin&.to_params || {}) %>
+  <%= link_to "Back to logs", logs_path(@origin ? log_navigation(@origin, page: request.query_parameters["page"]) : {}) %>
   <h1>Trace</h1>
   <code class="trace-id"><%= @trace_id %></code>
 </header>
