@@ -1,15 +1,50 @@
 <% if @error %>
   <p class="notice notice-error" role="alert"><%= @error %></p>
 <% elsif @entries.empty? %>
-  <p class="notice">No logs match this search. Check that the service is sending logs or widen the time range.</p>
+  <div class="empty-state">
+    <h2>No matching logs</h2>
+    <% if @source == "searchable" %>
+      <p>Try a wider range, clear a filter, or check if the service has sent telemetry.</p>
+    <% else %>
+      <p>Choose the original event time. Archived results include data received after archiving was enabled.</p>
+    <% end %>
+    <div class="page-actions">
+      <% unless @filter.window == "1h" || @filter.window == "6h" || @filter.window == "24h" %>
+        <%= link_to "Search the last hour", logs_path(log_navigation(@filter, window: "1h", before: nil, after: nil)), class: "button-link secondary" %>
+      <% end %>
+      <%= link_to "Check services", services_path, class: "button-link secondary" %>
+    </div>
+  </div>
 <% else %>
   <% if @histogram %><%= render "histogram", histogram: @histogram %><% end %>
+  <% if @source == "searchable" && !@live %>
+    <nav class="log-breakdowns" aria-label="Group matching logs">
+      <span>Group by</span>
+      <% { "service" => "Service", "pattern" => "Message pattern", "version" => "Version" }.each do |key, label| %>
+        <%= link_to label, logs_path(log_navigation(@filter, facet: (@facet == key ? nil : key))),
+          aria: { current: ("true" if @facet == key) } %>
+      <% end %>
+    </nav>
+  <% end %>
   <% if @facets %><%= render "facets", rows: @facets %><% end %>
   <p class="result-count">
-    <%= @more_results ? "Showing the 100 latest matching logs" : pluralize(@entries.size, "matching log") %>
+    <% if @page > 1 || @more_results %>
+      <%= "Showing #{(@page - 1) * Telemetry::Logs::LIMIT + 1}–#{(@page - 1) * Telemetry::Logs::LIMIT + @entries.size}" %>
+    <% else %>
+      <%= pluralize(@entries.size, "matching log") %>
+    <% end %>
     <% if params[:before].present? %>
       · ending <%= @filter.to.strftime("%Y-%m-%d %H:%M:%S UTC") %>
     <% end %>
   </p>
   <%= render "shared/log_entries", entries: @entries, filter: @filter, link_traces: true %>
+  <% unless @live %>
+    <% if @page > 1 || @more_results %>
+      <nav class="log-pagination" aria-label="Log results pagination">
+        <% if @page > 1 %><%= link_to "Newer logs", logs_path(log_navigation(@filter, page: @page - 1)), class: "button-link secondary" %><% end %>
+        <% if @more_results && @page < Telemetry::Logs::MAX_PAGE %><%= link_to "Older logs", logs_path(log_navigation(@filter, page: @page + 1)), class: "button-link secondary" %><% end %>
+        <% if @more_results && @page == Telemetry::Logs::MAX_PAGE %><p>Choose an earlier time range or refine the filters to find older events.</p><% end %>
+      </nav>
+    <% end %>
+  <% end %>
 <% end %>

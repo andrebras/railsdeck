@@ -5,7 +5,7 @@
   <% else %>
     <ul class="facet-list">
       <% rows.each do |row| %>
-        <li><%= link_to row.fetch("facet"), logs_path(@filter.to_params.merge(@facet => row.fetch("facet"))) %>
+        <li><%= link_to row.fetch("facet"), logs_path(log_navigation(@filter, **{ @facet.to_sym => row.fetch("facet") })) %>
           · <%= number_with_delimiter(row.fetch("count")) %>
         </li>
       <% end %>

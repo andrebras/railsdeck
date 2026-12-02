@@ -29,3 +29,5 @@ Initial scope includes application monitoring, log operations and release checks
 - 2026-12-02 — Native tests passed 30 tests and 174 assertions. A Rails JSON line reached ClickHouse with its event name and trace ID after redaction. Scoped routing kept the error with its three-day retention, excluded the non-error from search, and left both events available to log metrics. Chromium verified the service-first onboarding and investigation flow.
 
 - 2026-12-02 — Verified the Rails onboarding initializer with real OpenTelemetry Ruby instrumentation and an Active Job span using the job class name.
+
+- 2026-12-02 — Reworked the first investigation in a review branch. Common search controls stay visible, and the rest sit behind More filters. Investigators can group results, drill into a time bucket, page through older logs, inspect surrounding events, and preview a correlated trace without leaving the log results. The rollout decision depends on task-based review of this workflow.

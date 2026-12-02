@@ -1,6 +1,7 @@
 module Telemetry
   class Logs
     LIMIT = 100
+    MAX_PAGE = 50
     SOURCES = { "searchable" => "otel_logs", "archive" => "otel_logs_archive", "restored" => "otel_logs_restored" }.freeze
     RESTORE_ID = /\A[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}\z/
     FIELDS = <<~SQL.freeze
@@ -19,15 +20,15 @@ module Telemetry
       end
     end
 
-    def search(filter)
+    def search(filter, page: 1)
       where, bindings = scoped_conditions(filter)
 
-      @client.select(<<~SQL, bindings)
+      @client.select(<<~SQL, bindings.merge(offset: (page - 1) * LIMIT))
         SELECT #{FIELDS}
         FROM railsdeck.#{@table}
         WHERE #{where}
-        ORDER BY Timestamp DESC, ServiceName, TraceId, SpanId
-        LIMIT #{LIMIT + 1}
+        ORDER BY Timestamp DESC, ServiceName, TraceId, SpanId, cityHash64(Body, SeverityNumber, EventName)
+        LIMIT #{LIMIT + 1} OFFSET {offset:UInt32}
       SQL
     end
 
