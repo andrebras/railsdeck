@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+umask 077
+set -o noclobber
+{
+  for variable in POSTGRES_PASSWORD CLICKHOUSE_ADMIN_PASSWORD CLICKHOUSE_READER_PASSWORD CLICKHOUSE_WRITER_PASSWORD OTLP_TOKEN; do
+    printf '%s=%s\n' "$variable" "$(openssl rand -hex 32)"
+  done
+  printf 'SECRET_KEY_BASE=%s\n' "$(openssl rand -hex 64)"
+} > .env

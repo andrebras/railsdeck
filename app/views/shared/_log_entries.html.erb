@@ -1,0 +1,45 @@
+<div class="table-wrap">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Time (UTC)</th>
+        <th scope="col">Severity</th>
+        <th scope="col">Service</th>
+        <th scope="col">Message</th>
+        <% if link_traces %><th scope="col">Trace</th><% end %>
+      </tr>
+    </thead>
+    <tbody>
+      <% entries.each do |entry| %>
+        <tr>
+          <td class="timestamp"><time datetime="<%= entry.fetch("timestamp") %>"><%= entry.fetch("timestamp")[11, 12] %></time></td>
+          <td><%= entry.fetch("severity").presence || "Unspecified" %></td>
+          <td><%= entry.fetch("service").presence || "Unknown" %></td>
+          <td>
+            <details>
+              <summary><%= truncate(entry.fetch("body"), length: 240).presence || entry.fetch("event_name").presence || "Empty message" %></summary>
+              <pre><%= entry.fetch("body") %></pre>
+              <% if entry.fetch("attributes").any? %>
+                <dl>
+                  <% entry.fetch("attributes").sort.each do |key, value| %>
+                    <dt><%= key %></dt>
+                    <dd><%= value %></dd>
+                  <% end %>
+                </dl>
+              <% end %>
+            </details>
+          </td>
+          <% if link_traces %>
+            <td>
+              <% if Telemetry::Traces::ID_PATTERN.match?(entry.fetch("trace_id")) && entry.fetch("trace_id") != "0" * 32 %>
+                <%= link_to "View trace", trace_path(entry.fetch("trace_id"), filter.to_params) %>
+              <% else %>
+                <span aria-label="No trace">—</span>
+              <% end %>
+            </td>
+          <% end %>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

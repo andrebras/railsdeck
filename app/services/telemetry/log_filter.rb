@@ -1,0 +1,102 @@
+module Telemetry
+  class LogFilter
+    class Invalid < StandardError; end
+
+    WINDOWS = { "15m" => 15.minutes, "1h" => 1.hour, "6h" => 6.hours, "24h" => 24.hours }.freeze
+    SEVERITIES = { "trace" => 1, "debug" => 5, "info" => 9, "warn" => 13, "error" => 17, "fatal" => 21 }.freeze
+    BUCKET_SECONDS = { "15m" => 30, "1h" => 120, "6h" => 720, "24h" => 2880 }.freeze
+    ENVIRONMENT = <<~SQL.squish.freeze
+      coalesce(nullIf(ResourceAttributes['deployment.environment.name'], ''), ResourceAttributes['deployment.environment'])
+    SQL
+
+    attr_reader :window, :service, :environment, :severity, :text, :event, :attribute, :value, :from, :to
+
+    def initialize(parameters, now: Time.current)
+      @window = field(parameters, :window, 3) || "15m"
+      @service = field(parameters, :service, 200)
+      @environment = field(parameters, :environment, 100)
+      @severity = field(parameters, :severity, 5)
+      @text = field(parameters, :q, 300)
+      @event = field(parameters, :event, 200)
+      @attribute = field(parameters, :attribute, 200)
+      @value = field(parameters, :value, 300)
+      @to = parse_time(field(parameters, :before, 35), now)
+      @from = @to - WINDOWS.fetch(@window) { raise Invalid, "Choose a supported time range." }
+
+      raise Invalid, "Choose a supported severity." if @severity && !SEVERITIES.key?(@severity)
+      raise Invalid, "Enter both an attribute key and value." if @attribute.nil? != @value.nil?
+    end
+
+    def conditions
+      predicates = [
+        "Timestamp >= fromUnixTimestamp64Nano({from_ns:Int64}, 'UTC')",
+        "Timestamp < fromUnixTimestamp64Nano({to_ns:Int64}, 'UTC')"
+      ]
+      bindings = {
+        from_ns: (@from.to_r * 1_000_000_000).to_i,
+        to_ns: (@to.to_r * 1_000_000_000).to_i
+      }
+
+      if @service
+        predicates << "ServiceName = {service:String}"
+        bindings[:service] = @service
+      end
+      if @environment
+        predicates << "#{ENVIRONMENT} = {environment:String}"
+        bindings[:environment] = @environment
+      end
+      if @severity
+        predicates << "SeverityNumber >= {severity:UInt8} AND SeverityNumber < {next_severity:UInt8}"
+        bindings[:severity] = SEVERITIES.fetch(@severity)
+        bindings[:next_severity] = bindings[:severity] + 4
+      end
+      if @text
+        predicates << "positionCaseInsensitiveUTF8(Body, {text:String}) > 0"
+        bindings[:text] = @text
+      end
+      if @event
+        predicates << "EventName = {event:String}"
+        bindings[:event] = @event
+      end
+      if @attribute
+        predicates << "mapContains(LogAttributes, {attribute:String}) AND LogAttributes[{attribute:String}] = {value:String}"
+        bindings[:attribute] = @attribute
+        bindings[:value] = @value
+      end
+
+      [ predicates.join(" AND "), bindings ]
+    end
+
+    def bucket_seconds
+      BUCKET_SECONDS.fetch(window)
+    end
+
+    def to_params
+      { window: @window, service: @service, environment: @environment, severity: @severity,
+        q: @text, event: @event, attribute: @attribute, value: @value, before: @to.iso8601(6) }.compact
+    end
+
+    private
+
+    def field(parameters, key, limit)
+      value = parameters[key]
+      return if value.nil?
+      unless value.is_a?(String) && value.valid_encoding? && value.bytesize <= limit && !value.include?("\0")
+        raise Invalid, "Invalid #{key.to_s.tr('_', ' ')} filter."
+      end
+
+      value.strip.presence
+    end
+
+    def parse_time(value, now)
+      return now.utc unless value
+      time = Time.iso8601(value).utc
+      raise Invalid, "Choose an end time in the past." if time > now + 5.seconds
+      raise Invalid, "Choose an end time within the last 30 days." if time < now - 30.days
+
+      time
+    rescue ArgumentError
+      raise Invalid, "Enter a valid end time."
+    end
+  end
+end

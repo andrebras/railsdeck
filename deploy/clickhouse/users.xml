@@ -1,0 +1,28 @@
+<clickhouse>
+  <profiles>
+    <railsdeck_query>
+      <readonly>1</readonly>
+      <max_execution_time>5</max_execution_time>
+      <max_rows_to_read>10000000</max_rows_to_read>
+      <max_bytes_to_read>1073741824</max_bytes_to_read>
+      <max_result_bytes>8388608</max_result_bytes>
+      <max_memory_usage>268435456</max_memory_usage>
+      <max_threads>4</max_threads>
+    </railsdeck_query>
+  </profiles>
+  <users>
+    <railsdeck_reader>
+      <password from_env="CLICKHOUSE_READER_PASSWORD" />
+      <profile>railsdeck_query</profile>
+      <grants>
+        <query>GRANT SELECT ON railsdeck.*</query>
+      </grants>
+    </railsdeck_reader>
+    <railsdeck_writer>
+      <password from_env="CLICKHOUSE_WRITER_PASSWORD" />
+      <grants>
+        <query>GRANT INSERT ON railsdeck.*</query>
+      </grants>
+    </railsdeck_writer>
+  </users>
+</clickhouse>

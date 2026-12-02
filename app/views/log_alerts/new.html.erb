@@ -1,0 +1,36 @@
+<% content_for :title, "New log alert · RailsDeck" %>
+<header class="page-header">
+  <%= link_to "Back to logs", logs_path(@filter.to_params) %>
+  <h1>Create a log alert</h1>
+</header>
+
+<p>Count matching searchable logs over <%= Telemetry::LogFilter::WINDOWS.fetch(@filter.window).inspect %>.</p>
+<% filters = @filter.to_params.except(:before, :window) %>
+<% if filters.empty? %>
+  <p class="notice">The query includes all services and severities.</p>
+<% else %>
+  <dl>
+    <% filters.each do |key, value| %>
+      <dt><%= key == :q ? "Message contains" : key.to_s.humanize %></dt>
+      <dd><%= value %></dd>
+    <% end %>
+  </dl>
+<% end %>
+
+<% if @alert.errors.any? %>
+  <p class="notice notice-error" role="alert"><%= @alert.errors.full_messages.to_sentence %></p>
+<% end %>
+<%= form_with model: @alert, class: "filters" do |form| %>
+  <% @filter.to_params.except(:before).each do |name, value| %>
+    <%= hidden_field_tag name, value, id: nil %>
+  <% end %>
+  <div>
+    <%= form.label :name, "Alert name" %>
+    <%= form.text_field :name, required: true, maxlength: 80 %>
+  </div>
+  <div>
+    <%= form.label :threshold, "Fire at or above this count" %>
+    <%= form.number_field :threshold, min: 1, max: 1_000_000_000, required: true %>
+  </div>
+  <%= form.submit "Create alert" %>
+<% end %>

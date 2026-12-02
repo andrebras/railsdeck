@@ -1,0 +1,59 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      RAILS_ENV: test
+      DATABASE_URL: postgresql://railsdeck:railsdeck@127.0.0.1:5432/railsdeck_test
+    services:
+      postgres:
+        image: postgres:17.12-bookworm
+        env:
+          POSTGRES_USER: railsdeck
+          POSTGRES_PASSWORD: railsdeck
+          POSTGRES_DB: railsdeck_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U railsdeck -d railsdeck_test"
+          --health-interval 5s
+          --health-timeout 3s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: bin/rubocop --format simple
+      - run: bin/brakeman --quiet --no-pager
+      - run: bin/bundler-audit check --update
+      - run: bin/rails db:prepare
+      - run: bin/rails test
+      - run: bin/rails zeitwerk:check
+
+  compose-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          bundler-cache: true
+      - run: script/verify_compose
+      - if: failure()
+        run: docker compose logs --tail 75
+      - if: always()
+        run: docker compose down --volumes

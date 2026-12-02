@@ -1,0 +1,53 @@
+extensions:
+  bearertokenauth:
+    token: ${env:OTLP_TOKEN}
+  file_storage:
+    directory: /var/lib/otelcol
+
+receivers:
+  otlp:
+    protocols:
+      grpc:
+        endpoint: ${env:OTLP_GRPC_ENDPOINT:-0.0.0.0:4317}
+        auth:
+          authenticator: bearertokenauth
+      http:
+        endpoint: ${env:OTLP_HTTP_ENDPOINT:-0.0.0.0:4318}
+        auth:
+          authenticator: bearertokenauth
+
+processors:
+  memory_limiter:
+    check_interval: 1s
+    limit_mib: 256
+    spike_limit_mib: 64
+  batch:
+    timeout: 1s
+    send_batch_size: 1000
+    send_batch_max_size: 2000
+
+exporters:
+  clickhouse:
+    endpoint: ${env:CLICKHOUSE_NATIVE_ENDPOINT:-tcp://clickhouse:9000}
+    database: railsdeck
+    username: railsdeck_writer
+    password: ${env:CLICKHOUSE_WRITER_PASSWORD}
+    create_schema: false
+    sending_queue:
+      storage: file_storage
+      queue_size: 1000
+    retry_on_failure:
+      enabled: true
+      max_elapsed_time: 10m
+
+service:
+  extensions: [bearertokenauth, file_storage]
+  pipelines:
+    logs:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [clickhouse]
+    traces:
+      receivers: [otlp]
+      processors: [memory_limiter, batch]
+      exporters: [clickhouse]

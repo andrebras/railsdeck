@@ -1,0 +1,39 @@
+<% origin_ns = spans.first.fetch("timestamp_ns").to_i %>
+<% end_ns = spans.map { |span| span.fetch("timestamp_ns").to_i + span.fetch("duration_ns").to_i }.max %>
+<% axis_ns = [end_ns - origin_ns, 1].max %>
+<div class="table-wrap">
+  <table class="spans">
+    <thead>
+      <tr><th scope="col">Operation</th><th scope="col">Service</th><th scope="col">Status</th><th scope="col">Duration</th><th scope="col">Timeline</th></tr>
+    </thead>
+    <tbody>
+      <% spans.each do |span| %>
+        <% offset = span.fetch("timestamp_ns").to_i - origin_ns %>
+        <% duration = span.fetch("duration_ns").to_i %>
+        <tr>
+          <td>
+            <details>
+              <summary><%= span.fetch("name") %></summary>
+              <dl>
+                <dt>Span ID</dt><dd><%= span.fetch("span_id") %></dd>
+                <dt>Parent span ID</dt><dd><%= span.fetch("parent_span_id").presence || "—" %></dd>
+                <% span.fetch("attributes").sort.each do |key, value| %>
+                  <dt><%= key %></dt><dd><%= value %></dd>
+                <% end %>
+              </dl>
+            </details>
+          </td>
+          <td><%= span.fetch("service") %></td>
+          <td><%= span.fetch("status").presence || "Unset" %></td>
+          <td><%= number_with_precision(duration / 1_000_000.0, precision: 2) %> ms</td>
+          <td>
+            <svg class="span-timeline" viewBox="0 0 1000 18" preserveAspectRatio="none" role="img"
+                 aria-label="<%= number_with_precision(offset / 1_000_000.0, precision: 2) %> ms after trace start">
+              <rect x="<%= offset * 1000.0 / axis_ns %>" width="<%= [duration * 1000.0 / axis_ns, 1].max %>" y="4" height="10" rx="1" />
+            </svg>
+          </td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+</div>

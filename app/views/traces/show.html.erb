@@ -1,0 +1,29 @@
+<% content_for :title, "Trace · RailsDeck" %>
+<header class="page-header">
+  <%= link_to "Back to logs", logs_path(@origin&.to_params || {}) %>
+  <h1>Trace</h1>
+  <code class="trace-id"><%= @trace_id %></code>
+</header>
+
+<% if @error %>
+  <p class="notice notice-error" role="alert"><%= @error %></p>
+<% else %>
+  <section aria-labelledby="spans-heading">
+    <h2 id="spans-heading">Spans</h2>
+    <% if @spans.empty? %>
+      <p class="notice">No spans for this trace were found in the selected time range.</p>
+    <% else %>
+      <% if @span_limit_reached %><p>Showing the first 500 spans.</p><% end %>
+      <%= render "spans", spans: @spans %>
+    <% end %>
+  </section>
+  <section aria-labelledby="related-heading">
+    <h2 id="related-heading">Related logs</h2>
+    <% if @logs.empty? %>
+      <p class="notice">No related logs in the selected time range.</p>
+    <% else %>
+      <% if @log_limit_reached %><p>Showing the first 100 related logs.</p><% end %>
+      <%= render "shared/log_entries", entries: @logs, filter: @context, link_traces: false %>
+    <% end %>
+  </section>
+<% end %>

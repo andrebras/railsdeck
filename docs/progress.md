@@ -1,17 +1,17 @@
 # Build progress
 
-The initial build includes application monitoring, log operations and release checks, and infrastructure monitoring and paging. The Publitas pilot and production cutover need representative traffic and access to the target environment.
+Initial scope includes application monitoring, log operations and release checks, and infrastructure monitoring and paging. The production pilot requires representative traffic and access to the target environment.
 
-| Workstream | Status | Acceptance evidence |
+| Workstream | Status | Evidence and remaining work |
 | --- | --- | --- |
-| Repository and Rails baseline | In progress | Clean checkout installs dependencies and the tests pass in CI. |
-| Application monitoring | Planned | Real OTLP logs and spans reach the app. A filtered query leads to an alert and back to the evidence. |
-| Log operations and release checks | Planned | Redaction precedes persistence. Sampling preserves metrics calculated upstream. Archive restore is verified. Advisory release checks distinguish regression, low traffic, and missing telemetry. |
-| Infrastructure monitoring and paging | Planned | Metrics, integrations, and external probes are verified with known failures. Metric-based notifications continue while Rails and ClickHouse are offline. |
-| Deployment and recovery | Planned | Compose and Kubernetes deploy cleanly. Access rules, backups, restore, upgrades, and an incident drill are verified. |
-| Publitas pilot | Pending initial build and pilot access | Existing alerts and workflows are inventoried and compared under representative traffic before cutover. |
+| Repository and Rails baseline | Implemented | Ruby 3.4.13, Rails 8.1.4.1, PostgreSQL, authenticated views, role-separated ClickHouse queries, and a repeatable native test run. GitHub CI includes a Compose smoke test. |
+| Application monitoring | In progress | Verified authenticated OTLP log search, full-count and rate charts, saved queries, correlated traces, and count-alert state changes. Deploy markers, grouped exceptions, live tail, scheduling, and notification delivery remain. |
+| Log operations and release checks | Planned | Verify upstream redaction, pre-sampling summaries, retention routing, archive restore, and advisory release checks for regressions, low traffic, and missing telemetry. |
+| Infrastructure monitoring and paging | Planned | Build and verify Prometheus, Alertmanager, external probes, and Kubernetes, EC2, runner, Atlas, and CloudFront integrations. |
+| Deployment and recovery | In progress | Compose configuration and CI smoke test are present. Verify Compose in CI and add Kubernetes manifests, access roles, backup and restore, and an upgrade drill. |
+| Production pilot | Pending initial build and pilot access | Compare existing alerts and incident workflows under representative traffic before cutover. |
 
-## Current work
+## Checkpoints
 
-- 2026-12-02 — Started an isolated local repository and recorded the delivery scope.
-- 2026-12-02 — GitHub connector authenticated as `andrebras`. Repository created by the owner and connected to the local project.
+- 2026-12-02 — Created the project in `andrebras/railsdeck`. RailsDeck is the working name.
+- 2026-12-02 — Verified the workflow using native PostgreSQL, ClickHouse, and OpenTelemetry Collector processes. A synthetic OTLP error arrives in the log explorer, opens its trace, and fires a count rule evaluated by Rails. On Ruby 3.4.13 there were 15 passing tests and 72 assertions with the integration test enabled. Rails eager loading also passed.

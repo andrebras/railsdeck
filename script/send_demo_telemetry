@@ -1,0 +1,56 @@
+#!/usr/bin/env python3
+"""Send one synthetic failed render with a correlated trace."""
+import json
+import os
+import secrets
+import time
+import urllib.request
+
+endpoint = os.getenv("OTLP_ENDPOINT", "http://127.0.0.1:4318").rstrip("/")
+token = os.environ["OTLP_TOKEN"]
+trace_id = secrets.token_hex(16)
+span_id = secrets.token_hex(8)
+now = time.time_ns()
+
+
+def attribute(key, value):
+    return {"key": key, "value": {"stringValue": value}}
+
+
+resource = {"attributes": [
+    attribute("service.name", "screenshot-demo"),
+    attribute("deployment.environment.name", "development"),
+    attribute("service.version", "demo-1"),
+]}
+scope = {"name": "railsdeck.demo"}
+
+
+def send(signal, payload):
+    req = urllib.request.Request(
+        f"{endpoint}/v1/{signal}",
+        data=json.dumps(payload).encode(),
+        headers={"Authorization": f"Bearer {token}", "Content-Type": "application/json"},
+    )
+    with urllib.request.urlopen(req, timeout=5) as response:
+        result = json.load(response)
+    if result.get("partialSuccess"):
+        raise RuntimeError(f"Collector did not accept all {signal}: {result}")
+
+
+send("traces", {"resourceSpans": [{"resource": resource, "scopeSpans": [{
+    "scope": scope, "spans": [{
+        "traceId": trace_id, "spanId": span_id, "name": "RenderScreenshotJob",
+        "kind": 1, "startTimeUnixNano": str(now - 120_000_000),
+        "endTimeUnixNano": str(now),
+        "status": {"code": 2, "message": "Browser timed out"},
+    }],
+}]}]})
+send("logs", {"resourceLogs": [{"resource": resource, "scopeLogs": [{
+    "scope": scope, "logRecords": [{
+        "traceId": trace_id, "spanId": span_id, "timeUnixNano": str(now),
+        "severityNumber": 17, "severityText": "ERROR", "eventName": "render_failed",
+        "body": {"stringValue": "Browser timed out during screenshot render"},
+        "attributes": [attribute("error_code", "browser_timeout")],
+    }],
+}]}]})
+print(f"Sent one failed render; trace ID {trace_id}")

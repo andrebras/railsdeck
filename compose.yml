@@ -1,0 +1,85 @@
+name: railsdeck
+
+services:
+  web:
+    build: .
+    environment:
+      DATABASE_URL: postgresql://railsdeck:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/railsdeck
+      CLICKHOUSE_URL: http://clickhouse:8123
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_READER_PASSWORD:?Set CLICKHOUSE_READER_PASSWORD in .env}
+      SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env}
+      RAILS_FORCE_SSL: ${RAILS_FORCE_SSL:-0}
+      RAILSDECK_HOST: ${RAILSDECK_HOST:-localhost}
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on:
+      postgres: {condition: service_healthy}
+      clickhouse: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "--silent", "--header", "Host: localhost", "http://127.0.0.1:3000/up"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  postgres:
+    image: postgres:17.12-bookworm
+    environment:
+      POSTGRES_DB: railsdeck
+      POSTGRES_USER: railsdeck
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
+    volumes:
+      - postgres:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-d", "railsdeck", "-U", "railsdeck"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  clickhouse:
+    image: clickhouse/clickhouse-server:26.8.52.10
+    environment:
+      CLICKHOUSE_DB: railsdeck
+      CLICKHOUSE_USER: railsdeck_admin
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?Set CLICKHOUSE_ADMIN_PASSWORD in .env}
+      CLICKHOUSE_READER_PASSWORD: ${CLICKHOUSE_READER_PASSWORD:?Set CLICKHOUSE_READER_PASSWORD in .env}
+      CLICKHOUSE_WRITER_PASSWORD: ${CLICKHOUSE_WRITER_PASSWORD:?Set CLICKHOUSE_WRITER_PASSWORD in .env}
+    volumes:
+      - clickhouse:/var/lib/clickhouse
+      - ./deploy/clickhouse/users.xml:/etc/clickhouse-server/users.d/railsdeck.xml:ro
+      - ./deploy/clickhouse/001_telemetry.sql:/docker-entrypoint-initdb.d/001_telemetry.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "clickhouse-client --user railsdeck_admin --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT count() FROM railsdeck.otel_logs'"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+    restart: unless-stopped
+
+  collector-storage:
+    image: busybox:1.37.0
+    command: ["chown", "10001:10001", "/var/lib/otelcol"]
+    volumes:
+      - collector:/var/lib/otelcol
+
+  collector:
+    image: otel/opentelemetry-collector-contrib:0.145.0
+    command: ["--config=/etc/otelcol-contrib/railsdeck.yml"]
+    environment:
+      OTLP_TOKEN: ${OTLP_TOKEN:?Set OTLP_TOKEN in .env}
+      CLICKHOUSE_WRITER_PASSWORD: ${CLICKHOUSE_WRITER_PASSWORD:?Set CLICKHOUSE_WRITER_PASSWORD in .env}
+    ports:
+      - "127.0.0.1:4317:4317"
+      - "127.0.0.1:4318:4318"
+    depends_on:
+      clickhouse: {condition: service_healthy}
+      collector-storage: {condition: service_completed_successfully}
+    volumes:
+      - collector:/var/lib/otelcol
+      - ./deploy/collector/config.yml:/etc/otelcol-contrib/railsdeck.yml:ro
+    restart: unless-stopped
+
+volumes:
+  postgres:
+  clickhouse:
+  collector:

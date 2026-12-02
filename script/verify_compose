@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+if [[ ! -f .env ]]; then
+  ./script/init_env
+fi
+
+tmp=$(mktemp)
+trap 'rm -f "$tmp"' EXIT
+cat > "$tmp" <<'YAML'
+services:
+  postgres:
+    ports: ["127.0.0.1:55439:5432"]
+  clickhouse:
+    ports: ["127.0.0.1:18123:8123"]
+YAML
+docker compose -f compose.yml -f "$tmp" config --quiet
+docker compose -f compose.yml -f "$tmp" up --build --wait --wait-timeout 180
+env_value() {
+  sed -n "s/^$1=//p" .env
+}
+export DATABASE_URL="postgresql://railsdeck:$(env_value POSTGRES_PASSWORD)@127.0.0.1:55439/railsdeck_test"
+export CLICKHOUSE_URL=http://127.0.0.1:18123
+export CLICKHOUSE_PASSWORD="$(env_value CLICKHOUSE_READER_PASSWORD)"
+export OTLP_TOKEN="$(env_value OTLP_TOKEN)"
+export RAILS_ENV=test RAILSDECK_TELEMETRY_INTEGRATION=1
+bin/rails db:prepare
+bin/rails test test/integration/telemetry_investigation_test.rb

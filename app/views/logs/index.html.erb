@@ -1,0 +1,72 @@
+<% content_for :title, "Logs · RailsDeck" %>
+<header class="page-header">
+  <h1>Logs</h1>
+</header>
+
+<%= form_with url: logs_path, method: :get, class: "filters" do |form| %>
+  <div>
+    <%= form.label :q, "Message contains" %>
+    <%= form.search_field :q, value: @filter&.text, maxlength: 300 %>
+  </div>
+  <div>
+    <%= form.label :service %>
+    <%= form.text_field :service, value: @filter&.service, maxlength: 200 %>
+  </div>
+  <div>
+    <%= form.label :environment %>
+    <%= form.text_field :environment, value: @filter&.environment, maxlength: 100 %>
+  </div>
+  <div>
+    <%= form.label :severity %>
+    <%= form.select :severity, Telemetry::LogFilter::SEVERITIES.keys.map { |level| [level.capitalize, level] }, { include_blank: "All severities", selected: @filter&.severity } %>
+  </div>
+  <div>
+    <%= form.label :window, "Time range" %>
+    <%= form.select :window, [["Last 15 minutes", "15m"], ["Last hour", "1h"], ["Last 6 hours", "6h"], ["Last day", "24h"]], { selected: @filter&.window } %>
+  </div>
+  <div>
+    <%= form.label :event, "Event name" %>
+    <%= form.text_field :event, value: @filter&.event, maxlength: 200 %>
+  </div>
+  <div>
+    <%= form.label :attribute, "Attribute key" %>
+    <%= form.text_field :attribute, value: @filter&.attribute, maxlength: 200 %>
+  </div>
+  <div>
+    <%= form.label :value, "Attribute value" %>
+    <%= form.text_field :value, value: @filter&.value, maxlength: 300 %>
+  </div>
+  <%= form.submit "Search" %>
+<% end %>
+
+<% if @filter && @saved_views %>
+  <section class="saved-views" aria-label="Saved views">
+    <%= link_to "Create alert", new_log_alert_path(@filter.to_params) %>
+    <% @saved_views.each do |view| %>
+      <%= link_to view.name, logs_path(view.filters) %>
+      <%= button_to "Remove", saved_view_path(view), method: :delete, class: "secondary", aria: { label: "Remove #{view.name}" } %>
+    <% end %>
+    <%= form_with url: saved_views_path do |form| %>
+      <% @filter.to_params.except(:before).each do |name, value| %>
+        <%= form.hidden_field name, value: value, id: nil %>
+      <% end %>
+      <%= form.text_field :name, aria: { label: "Saved view name" }, placeholder: "View name", required: true, maxlength: 80 %>
+      <%= form.submit "Save view" %>
+    <% end %>
+  </section>
+<% end %>
+
+<% if @error %>
+  <p class="notice notice-error" role="alert"><%= @error %></p>
+<% elsif @entries.empty? %>
+  <p class="notice">No logs match this search. Check that the service is sending logs or widen the time range.</p>
+<% else %>
+  <%= render "histogram", histogram: @histogram %>
+  <p class="result-count">
+    <%= @more_results ? "Showing the 100 latest matching logs" : pluralize(@entries.size, "matching log") %>
+    <% if params[:before].present? %>
+      · ending <%= @filter.to.strftime("%Y-%m-%d %H:%M:%S UTC") %>
+    <% end %>
+  </p>
+  <%= render "shared/log_entries", entries: @entries, filter: @filter, link_traces: true %>
+<% end %>
