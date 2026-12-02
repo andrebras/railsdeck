@@ -1,0 +1,41 @@
+name: railsdeck-external-probe
+
+services:
+  probe:
+    image: prom/blackbox-exporter:v0.29.1
+    command: ["--config.file=/etc/probe/config.yml"]
+    volumes:
+      - ./blackbox.yml:/etc/probe/config.yml:ro
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/probe/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=7d
+    ports:
+      - "127.0.0.1:19090:9090"
+    volumes:
+      - ./prometheus.yml:/etc/probe/prometheus.yml:ro
+      - ./rules.yml:/etc/probe/rules.yml:ro
+      - ./targets.yml:/etc/probe/targets.yml:ro
+      - prometheus:/prometheus
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.34.2
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+    ports:
+      - "127.0.0.1:19093:9093"
+    volumes:
+      - ${PROBE_ALERTMANAGER_CONFIG:?Set PROBE_ALERTMANAGER_CONFIG to a configuration that delivers alerts}:/etc/alertmanager/alertmanager.yml:ro
+      - alertmanager:/alertmanager
+    restart: unless-stopped
+
+volumes:
+  alertmanager:
+  prometheus:

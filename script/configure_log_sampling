@@ -1,0 +1,34 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+usage='Usage: script/configure_log_sampling PERCENT [--apply]'
+percentage=${1:-}
+mode=${2:-}
+if [[ ! "$percentage" =~ ^([0-9]|[1-9][0-9]|100)$ || ( -n "$mode" && "$mode" != --apply ) || $# -gt 2 ]]; then
+  printf '%s\n' "$usage" >&2
+  exit 2
+fi
+
+query() {
+  docker compose exec -T clickhouse /bin/sh -ec \
+    'clickhouse-client --user railsdeck_admin --password "$CLICKHOUSE_PASSWORD" --query "$1"' railsdeck "$1"
+}
+
+keep="SeverityNumber >= 17 OR cityHash64(toString(Timestamp), ServiceName, TraceId, SpanId, Body, EventName) % 100 < $percentage"
+query "
+  SELECT count() AS ingested, countIf($keep) AS would_keep, count() - countIf($keep) AS would_exclude
+  FROM railsdeck.otel_logs_before_sampling
+  WHERE Timestamp >= now() - INTERVAL 15 MINUTE
+  FORMAT PrettyCompact
+"
+
+if [[ "$mode" == --apply ]]; then
+  query "
+    ALTER TABLE railsdeck.searchable_logs MODIFY QUERY
+    SELECT * FROM railsdeck.otel_logs_before_sampling WHERE $keep
+  "
+  printf 'Future searchable logs retain all errors and about %s%% of other events.\n' "$percentage"
+else
+  printf 'Preview only. Add --apply to change future searchable logs.\n'
+fi

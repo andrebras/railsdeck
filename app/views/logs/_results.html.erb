@@ -1,0 +1,15 @@
+<% if @error %>
+  <p class="notice notice-error" role="alert"><%= @error %></p>
+<% elsif @entries.empty? %>
+  <p class="notice">No logs match this search. Check that the service is sending logs or widen the time range.</p>
+<% else %>
+  <% if @histogram %><%= render "histogram", histogram: @histogram %><% end %>
+  <% if @facets %><%= render "facets", rows: @facets %><% end %>
+  <p class="result-count">
+    <%= @more_results ? "Showing the 100 latest matching logs" : pluralize(@entries.size, "matching log") %>
+    <% if params[:before].present? %>
+      · ending <%= @filter.to.strftime("%Y-%m-%d %H:%M:%S UTC") %>
+    <% end %>
+  </p>
+  <%= render "shared/log_entries", entries: @entries, filter: @filter, link_traces: true %>
+<% end %>

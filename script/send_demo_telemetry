@@ -43,6 +43,13 @@ send("traces", {"resourceSpans": [{"resource": resource, "scopeSpans": [{
         "kind": 1, "startTimeUnixNano": str(now - 120_000_000),
         "endTimeUnixNano": str(now),
         "status": {"code": 2, "message": "Browser timed out"},
+        "events": [{
+            "name": "exception", "timeUnixNano": str(now),
+            "attributes": [
+                attribute("exception.type", "BrowserTimeout"),
+                attribute("exception.message", "Browser timed out"),
+            ],
+        }],
     }],
 }]}]})
 send("logs", {"resourceLogs": [{"resource": resource, "scopeLogs": [{

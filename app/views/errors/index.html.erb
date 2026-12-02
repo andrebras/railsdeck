@@ -1,0 +1,37 @@
+<% content_for :title, "Exceptions · RailsDeck" %>
+<header class="page-header">
+  <h1>Exceptions</h1>
+  <% if @filter&.service %>
+    <p><%= @filter.service %> · <%= @filter.environment.presence || "All environments" %></p>
+    <%= link_to "Open service", service_path(@filter.to_params) %>
+  <% end %>
+</header>
+
+<% if @error %>
+  <p class="notice notice-error" role="alert"><%= @error %></p>
+<% elsif @groups.empty? %>
+  <p class="notice">No spans recorded an exception in this time range.</p>
+<% else %>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Exception</th><th scope="col">Service and operation</th><th scope="col">Occurrences</th><th scope="col">Last seen (UTC)</th><th scope="col">Evidence</th></tr></thead>
+      <tbody>
+        <% @groups.each do |group| %>
+          <tr>
+            <td>
+              <details>
+                <summary><%= group.fetch("exception_type").presence || "Exception" %></summary>
+                <p><%= group.fetch("latest_message") %></p>
+                <p>First seen in this range <%= group.fetch("first_seen") %></p>
+              </details>
+            </td>
+            <td><%= group.fetch("service") %> · <%= group.fetch("operation") %></td>
+            <td><%= number_with_delimiter(group.fetch("occurrences")) %></td>
+            <td><%= group.fetch("last_seen") %></td>
+            <td><%= link_to "Latest trace", trace_path(group.fetch("trace_id"), @filter.to_params.merge(environment: group.fetch("environment"))) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>

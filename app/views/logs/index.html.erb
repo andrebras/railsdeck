@@ -40,12 +40,26 @@
     <%= form.label :value, "Attribute value" %>
     <%= form.text_field :value, value: @filter&.value, maxlength: 300 %>
   </div>
+  <% unless @live %>
+    <div>
+      <%= form.label :facet, "Break down by" %>
+      <%= form.select :facet, Telemetry::LogFacets::DIMENSIONS.map { |key, (name, _)| [name, key] }, { selected: @facet, include_blank: "None" } %>
+    </div>
+  <% end %>
+  <% if @live %><%= form.hidden_field :live, value: "1" %><% end %>
   <%= form.submit "Search" %>
 <% end %>
 
 <% if @filter && @saved_views %>
   <section class="saved-views" aria-label="Saved views">
+    <% filter_parameters = @filter.to_params.except(:before, :after) %>
+    <% if @live %>
+      <%= link_to "Stop live view", logs_path(filter_parameters) %>
+    <% else %>
+      <%= link_to "Live view", logs_path(filter_parameters.merge(live: "1")) %>
+    <% end %>
     <%= link_to "Create alert", new_log_alert_path(@filter.to_params) %>
+    <%= link_to "Create metric", new_log_metric_path(@filter.to_params) %>
     <%= link_to "Set up release check", new_release_policy_path(@filter.to_params) %>
     <% @saved_views.each do |view| %>
       <%= link_to view.name, logs_path(view.filters) %>
@@ -61,17 +75,12 @@
   </section>
 <% end %>
 
-<% if @error %>
-  <p class="notice notice-error" role="alert"><%= @error %></p>
-<% elsif @entries.empty? %>
-  <p class="notice">No logs match this search. Check that the service is sending logs or widen the time range.</p>
+<% if @live && @filter %>
+  <p>Refreshes every five seconds and shows up to 100 matching stored logs.</p>
+  <%= turbo_frame_tag "log-results", src: logs_path(@filter.to_params.except(:before, :after).merge(live: "1")),
+      data: { controller: "log-tail" }, target: "_top" do %>
+    <%= render "results" %>
+  <% end %>
 <% else %>
-  <%= render "histogram", histogram: @histogram %>
-  <p class="result-count">
-    <%= @more_results ? "Showing the 100 latest matching logs" : pluralize(@entries.size, "matching log") %>
-    <% if params[:before].present? %>
-      · ending <%= @filter.to.strftime("%Y-%m-%d %H:%M:%S UTC") %>
-    <% end %>
-  </p>
-  <%= render "shared/log_entries", entries: @entries, filter: @filter, link_traces: true %>
+  <%= render "results" %>
 <% end %>

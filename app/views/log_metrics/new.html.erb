@@ -1,0 +1,18 @@
+<% content_for :title, "Create log metric · RailsDeck" %>
+<header class="page-header">
+  <%= link_to "Back to logs", logs_path(@filter.to_params) %>
+  <h1>Create a log metric</h1>
+</header>
+<p>Summarise incoming logs before searchable-log sampling. The first point appears after a full minute of collection.</p>
+<% if @metric.errors.any? %>
+  <p class="notice notice-error" role="alert"><%= @metric.errors.full_messages.to_sentence %></p>
+<% end %>
+<%= form_with model: @metric, class: "filters" do |form| %>
+  <% @filter.to_params.except(:before, :after, :window).each do |name, value| %>
+    <%= hidden_field_tag name, value, id: nil %>
+  <% end %>
+  <div><%= form.label :name, "Metric name" %><%= form.text_field :name, required: true, maxlength: 80 %></div>
+  <div><%= form.label :aggregation %><%= form.select :aggregation, LogMetric::AGGREGATIONS.map { |key, name| [name, key] } %></div>
+  <div><%= form.label :value_attribute, "Numeric attribute (for percentile)" %><%= form.text_field :value_attribute, maxlength: 200 %></div>
+  <%= form.submit "Create metric" %>
+<% end %>

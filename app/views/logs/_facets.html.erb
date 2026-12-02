@@ -1,0 +1,14 @@
+<section aria-labelledby="breakdown-heading">
+  <h2 id="breakdown-heading">Top <%= Telemetry::LogFacets::DIMENSIONS.fetch(@facet).first.downcase %> values</h2>
+  <% if rows.empty? %>
+    <p>No matching values.</p>
+  <% else %>
+    <ul class="facet-list">
+      <% rows.each do |row| %>
+        <li><%= link_to row.fetch("facet"), logs_path(@filter.to_params.merge(@facet => row.fetch("facet"))) %>
+          · <%= number_with_delimiter(row.fetch("count")) %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
+</section>

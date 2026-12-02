@@ -28,7 +28,7 @@ Choose **Create alert** from a search to create a count rule. The current previe
 docker compose exec web bin/rails railsdeck:evaluate_log_alerts
 ```
 
-Notification delivery and recurring evaluation are tracked in the build tracker.
+The background worker runs that evaluation every minute. Use the command to run an immediate test.
 
 
 The Compose file publishes Rails and OTLP on loopback. Keep the trial on loopback and use synthetic telemetry until ingestion redaction is verified. For real deployments, put the web and OTLP endpoints behind TLS, limit access to the private network, and configure the expected host and secure cookies with `RAILSDECK_HOST` and `RAILS_FORCE_SSL=1`. PostgreSQL and ClickHouse stay on the Compose network.
@@ -63,3 +63,22 @@ Set `service.version` in OTLP resources to the same version passed to the comman
 The Compose stack includes Prometheus, Alertmanager, and a separate worker that evaluates log rules every minute. The default Alertmanager receiver delivers no notifications. To enable actual delivery, supply an Alertmanager configuration via `RAILSDECK_ALERTMANAGER_CONFIG` and set `RAILSDECK_PUBLIC_URL` to the URL users can open. Verify the destination with a synthetic alert before depending on it. The Metrics page shows scrape health. The local Prometheus and Alertmanager interfaces are available on loopback ports 9090 and 9093.
 
 To prepare an advisory rollout check, open **Deployments → Set up release check**. Specify success, failure, and heartbeat OTLP event names. Send the actual deployed and stable versions with `record_deployment ... --stable-version "$STABLE_VERSION"`. Both versions must emit one outcome per operation and a heartbeat at least once per minute even while idle. The result uses the latest 15 minutes after the deploy, with a 30-second allowance for late events. Inspect the result on the deployment page. This preview does not gate promotion from CI.
+
+## Log-derived metrics and sampling
+
+Choose **Create metric** from Logs Explorer to compute a count, rate, or p95 of a numeric log attribute. Metrics use a redacted pre-sampling buffer in ClickHouse and are recorded as one-minute points. The worker revisits the latest ten minutes to incorporate late arrivals. The input buffer expires after two hours through ClickHouse TTL merges. Producer-side drops and duplicate OTLP deliveries can affect these totals.
+
+All received logs enter searchable storage by default. To preview retention with sampling across the whole installation, keeping all records at OpenTelemetry error severity or higher:
+
+```sh
+./script/configure_log_sampling 25
+./script/configure_log_sampling 25 --apply
+```
+
+Sampling changes future searchable records and their alerts. Log-derived metrics use the pre-sampling buffer. Run the same command with `100 --apply` to return to full searchable ingest.
+
+## GitHub Actions and external probes
+
+To connect runner job telemetry, configure `RAILSDECK_GITHUB_WEBHOOK_SECRET` and a comma-separated `RAILSDECK_GITHUB_REPOSITORIES` allowlist. Add a GitHub JSON webhook for **Workflow jobs** at `https://<railsdeck-host>/integrations/github_actions/webhook`, with the same secret. The Metrics page links to the runner view, which distinguishes queue wait from job runtime and leaves a duration blank when its source timestamps are unavailable.
+
+See the [independent probe deployment](deploy/probe/README.md) for HTTPS uptime and certificate checks on a separate host.

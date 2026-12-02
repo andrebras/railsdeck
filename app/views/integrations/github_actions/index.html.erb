@@ -1,0 +1,29 @@
+<% content_for :title, "GitHub Actions · RailsDeck" %>
+<header class="page-header">
+  <h1>GitHub Actions runners</h1>
+</header>
+
+<% if !@connected %>
+  <p class="notice">GitHub Actions is disconnected. Add the webhook secret and allowed repositories to the deployment configuration.</p>
+<% elsif @jobs.empty? %>
+  <p class="notice">Waiting for the first allowed workflow job event.</p>
+<% else %>
+  <p>Latest 100 jobs</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th scope="col">Job</th><th scope="col">Repository</th><th scope="col">Runner</th><th scope="col">State</th><th scope="col">Queue wait</th><th scope="col">Run time</th></tr>
+      </thead>
+      <tbody>
+        <% @jobs.each do |job| %>
+          <tr>
+            <td><%= job.name %></td><td><%= job.repository %></td>
+            <td><%= job.runner || "—" %></td><td><%= job.status.humanize %></td>
+            <td><%= job.queue_seconds ? "#{number_with_precision(job.queue_seconds, precision: 1)} s" : "—" %></td>
+            <td><%= job.running_seconds ? "#{number_with_precision(job.running_seconds, precision: 1)} s" : "—" %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>

@@ -1,0 +1,35 @@
+<% content_for :title, "Log metric · RailsDeck" %>
+<header class="page-header">
+  <%= link_to "All log metrics", log_metrics_path %>
+  <h1><%= @metric.name %></h1>
+  <p><%= LogMetric::AGGREGATIONS.fetch(@metric.aggregation) %><% if @metric.value_attribute.present? %> · <code><%= @metric.value_attribute %></code><% end %> · latest hour</p>
+  <%= link_to "Matching searchable logs", logs_path(@metric.filters.merge(window: "1h")) %>
+</header>
+
+<% if @metric.last_error_at %>
+  <p class="notice notice-error" role="alert">Last evaluation failed. The chart may be stale.</p>
+<% end %>
+<% if @points.empty? %>
+  <p class="notice">Waiting for the first evaluation.</p>
+<% else %>
+  <% max_value = [@points.filter_map(&:value).map(&:abs).max.to_f, 1].max %>
+  <svg class="histogram" viewBox="0 0 <%= @points.size * 12 %> 100" preserveAspectRatio="none" role="img" aria-label="One-minute log metric points">
+    <% @points.each_with_index do |point, index| %>
+      <% next if point.value.nil? %>
+      <% height = point.value.abs * 50 / max_value %>
+      <rect x="<%= index * 12 %>" y="<%= point.value.negative? ? 50 : 50 - height %>" width="10" height="<%= height %>">
+        <title><%= point.bucket.utc.strftime("%H:%M UTC") %> · <%= number_with_precision(point.value, precision: 2) %></title>
+      </rect>
+    <% end %>
+  </svg>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Minute (UTC)</th><th scope="col">Value</th><th scope="col">Samples</th></tr></thead>
+      <tbody>
+        <% @points.reverse_each do |point| %>
+          <tr><td><%= point.bucket.utc.strftime("%H:%M") %></td><td><%= point.value.nil? ? "—" : number_with_precision(point.value, precision: 2) %></td><td><%= point.samples %></td></tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>

@@ -1,5 +1,6 @@
 require "test_helper"
 require "open3"
+require "net/http"
 
 class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
   test "anonymous requests cannot investigate telemetry" do
@@ -57,6 +58,16 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
     assert_select "summary", text: "RenderScreenshotJob"
     assert_select "summary", text: "Browser timed out during screenshot render"
     assert_select "a", text: "Back to logs"
+
+    get services_path
+    assert_response :success
+    assert_select "a", text: "screenshot-demo"
+    get service_path(service: "screenshot-demo", environment: "development")
+    assert_response :success
+    assert_select "td", text: "RenderScreenshotJob"
+    get errors_path(service: "screenshot-demo", environment: "development")
+    assert_response :success
+    assert_select "summary", text: "BrowserTimeout"
   end
 
   test "builds a release result from real OTLP evidence" do
@@ -85,14 +96,43 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
     assert_select "strong", text: "Regression detected"
   end
 
+  test "computes a log metric from an OTLP numeric field" do
+    skip "Set RAILSDECK_TELEMETRY_INTEGRATION=1 with the Collector and ClickHouse running" unless ENV["RAILSDECK_TELEMETRY_INTEGRATION"] == "1"
+    sign_in_as users(:one)
+    service = "metric-test-#{SecureRandom.hex(5)}"
+    now = Time.current.beginning_of_minute + 5.seconds
+    recorded_at = now - 2.minutes
+    metric = users(:one).log_metrics.create!(name: "Render time", filters: { service: service, event: "completed" },
+      aggregation: "p95", value_attribute: "duration_ms", created_at: now - 5.minutes)
+    send_release_events(service, "preview", %w[completed completed], recorded_at, log_attributes: { "duration_ms" => "130" })
+
+    filter = Telemetry::LogFilter.new({ service: service, window: "15m", before: now.iso8601 }, now: now)
+    deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 15
+    loop do
+      break if Telemetry::LogMetricQuery.new.call(metric, filter).any?
+
+      flunk "Expected numeric events in the pre-sampling input" if Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+      sleep 0.3
+    end
+
+    Telemetry::EvaluateLogMetric.new.call(metric, now: now)
+    point = metric.points.find_by!(bucket: recorded_at.beginning_of_minute)
+    assert_equal 2, point.samples
+    assert_in_delta 130, point.value
+    get log_metric_path(metric)
+    assert_response :success
+    assert_select "h1", text: "Render time"
+  end
+
   private
 
-  def send_release_events(service, version, event_names, timestamp)
+  def send_release_events(service, version, event_names, timestamp, log_attributes: {})
     url = URI.join(ENV.fetch("OTLP_ENDPOINT", "http://127.0.0.1:4318"), "/v1/logs")
     attributes = { "service.name" => service, "service.version" => version, "deployment.environment.name" => "test" }
     records = event_names.map do |event_name|
       { eventName: event_name, timeUnixNano: (timestamp.to_r * 1_000_000_000).to_i.to_s,
-        body: { stringValue: event_name } }
+        body: { stringValue: event_name },
+        attributes: log_attributes.map { |key, value| { key: key, value: { stringValue: value } } } }
     end
     envelope = { resourceLogs: [
       { resource: { attributes: attributes.map { |key, value| { key: key, value: { stringValue: value } } } },

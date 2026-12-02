@@ -48,6 +48,7 @@ exporters:
     username: railsdeck_writer
     password: ${env:CLICKHOUSE_WRITER_PASSWORD}
     create_schema: false
+    logs_table_name: otel_logs_before_sampling
     sending_queue:
       storage: file_storage
       queue_size: 1000

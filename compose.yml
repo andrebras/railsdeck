@@ -9,6 +9,8 @@ services:
       CLICKHOUSE_URL: http://clickhouse:8123
       PROMETHEUS_URL: http://prometheus:9090
       RAILSDECK_DEPLOY_TOKEN: ${RAILSDECK_DEPLOY_TOKEN:-}
+      RAILSDECK_GITHUB_WEBHOOK_SECRET: ${RAILSDECK_GITHUB_WEBHOOK_SECRET:-}
+      RAILSDECK_GITHUB_REPOSITORIES: ${RAILSDECK_GITHUB_REPOSITORIES:-}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_READER_PASSWORD:?Set CLICKHOUSE_READER_PASSWORD in .env}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env}
       RAILS_FORCE_SSL: ${RAILS_FORCE_SSL:-0}
@@ -17,7 +19,7 @@ services:
       - "127.0.0.1:3000:3000"
     depends_on:
       postgres: {condition: service_healthy}
-      clickhouse: {condition: service_healthy}
+      clickhouse-schema: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "curl", "--fail", "--silent", "--header", "Host: localhost", "http://127.0.0.1:3000/up"]
       interval: 5s
@@ -51,13 +53,27 @@ services:
     volumes:
       - clickhouse:/var/lib/clickhouse
       - ./deploy/clickhouse/users.xml:/etc/clickhouse-server/users.d/railsdeck.xml:ro
-      - ./deploy/clickhouse/001_telemetry.sql:/docker-entrypoint-initdb.d/001_telemetry.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "clickhouse-client --user railsdeck_admin --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT count() FROM railsdeck.otel_logs'"]
+      test: ["CMD-SHELL", "clickhouse-client --user railsdeck_admin --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
       interval: 5s
       timeout: 3s
       retries: 12
     restart: unless-stopped
+
+  clickhouse-schema:
+    image: clickhouse/clickhouse-server:26.8.52.10
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        for sql in /migrations/*.sql; do
+          clickhouse-client --host clickhouse --user railsdeck_admin --password "$$CLICKHOUSE_PASSWORD" --multiquery < "$$sql"
+        done
+    environment:
+      CLICKHOUSE_PASSWORD: ${CLICKHOUSE_ADMIN_PASSWORD:?Set CLICKHOUSE_ADMIN_PASSWORD in .env}
+    volumes:
+      - ./deploy/clickhouse:/migrations:ro
+    depends_on:
+      clickhouse: {condition: service_healthy}
 
   collector-storage:
     image: busybox:1.37.0
@@ -75,7 +91,7 @@ services:
       - "127.0.0.1:4317:4317"
       - "127.0.0.1:4318:4318"
     depends_on:
-      clickhouse: {condition: service_healthy}
+      clickhouse-schema: {condition: service_completed_successfully}
       collector-storage: {condition: service_completed_successfully}
     volumes:
       - collector:/var/lib/otelcol

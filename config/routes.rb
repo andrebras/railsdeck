@@ -6,7 +6,15 @@ Rails.application.routes.draw do
   resources :deployments, only: %i[ index show create ]
   resources :release_policies, only: %i[ new create ]
   resources :metrics, only: :index
+  namespace :integrations do
+    get "github_actions", to: "github_actions#index"
+    post "github_actions/webhook", to: "github_actions#receive"
+  end
+  resources :errors, only: :index
+  resources :services, only: :index
+  resource :service, only: :show
   resources :log_alerts, only: %i[ index new create update ]
+  resources :log_metrics, only: %i[ index show new create ]
 
   get "up" => "rails/health#show", as: :rails_health_check
   root "logs#index"

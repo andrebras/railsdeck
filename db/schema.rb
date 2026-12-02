@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_091200) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_093000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -46,6 +46,28 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_091200) do
     t.check_constraint "threshold > 0", name: "log_alerts_threshold_positive"
   end
 
+  create_table "log_metric_points", force: :cascade do |t|
+    t.bigint "log_metric_id", null: false
+    t.datetime "bucket", null: false
+    t.bigint "samples", null: false
+    t.float "value"
+    t.index ["log_metric_id", "bucket"], name: "index_log_metric_points_on_log_metric_id_and_bucket", unique: true
+    t.index ["log_metric_id"], name: "index_log_metric_points_on_log_metric_id"
+  end
+
+  create_table "log_metrics", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "name", limit: 80, null: false
+    t.jsonb "filters", default: {}, null: false
+    t.string "aggregation", null: false
+    t.string "value_attribute", limit: 200
+    t.datetime "last_success_at"
+    t.datetime "last_error_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id"], name: "index_log_metrics_on_user_id"
+  end
+
   create_table "release_policies", force: :cascade do |t|
     t.string "service", limit: 200, null: false
     t.string "environment", limit: 100, null: false
@@ -59,6 +81,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_091200) do
     t.index ["service", "environment"], name: "index_release_policies_on_service_and_environment", unique: true
     t.check_constraint "maximum_increase > 0::numeric AND maximum_increase <= 100::numeric", name: "release_policies_increase_percentage"
     t.check_constraint "minimum_events > 0", name: "release_policies_minimum_events_positive"
+  end
+
+  create_table "runner_jobs", force: :cascade do |t|
+    t.string "repository", limit: 200, null: false
+    t.bigint "external_id", null: false
+    t.string "name", limit: 200, null: false
+    t.string "runner", limit: 200
+    t.string "conclusion", limit: 30
+    t.datetime "queued_at"
+    t.datetime "started_at"
+    t.datetime "completed_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["repository", "external_id"], name: "index_runner_jobs_on_repository_and_external_id", unique: true
+    t.index ["updated_at"], name: "index_runner_jobs_on_updated_at"
   end
 
   create_table "saved_views", force: :cascade do |t|
@@ -88,6 +125,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_091200) do
   end
 
   add_foreign_key "log_alerts", "users"
+  add_foreign_key "log_metric_points", "log_metrics"
+  add_foreign_key "log_metrics", "users"
   add_foreign_key "saved_views", "users"
   add_foreign_key "sessions", "users"
 end

@@ -1,0 +1,26 @@
+groups:
+  - name: external-uptime
+    rules:
+      - alert: RailsDeckExternalProbeFailed
+        expr: probe_success{job="external-https"} == 0
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: HTTP probe failed for {{ $labels.service }}
+          description: The external endpoint {{ $labels.instance }} did not return a successful HTTPS response.
+      - alert: RailsDeckExternalCertificateExpiring
+        expr: (probe_ssl_earliest_cert_expiry{job="external-https"} - time()) / 86400 < 14
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: TLS certificate expiring for {{ $labels.service }}
+      - alert: RailsDeckExternalProbeUnavailable
+        expr: up{job="blackbox-prober"} == 0 or absent(up{job="blackbox-prober"})
+        for: 2m
+        labels:
+          service: external-probes
+          severity: critical
+        annotations:
+          summary: The external probe engine is unreachable

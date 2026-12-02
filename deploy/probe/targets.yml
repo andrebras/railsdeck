@@ -1,0 +1,5 @@
+# Add one group per service. Use HTTPS endpoints that return 2xx without authentication.
+# - targets: ["https://monitoring.your-domain.example/up"]
+#   labels:
+#     service: railsdeck
+[]

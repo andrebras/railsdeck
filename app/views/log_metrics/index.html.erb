@@ -1,0 +1,12 @@
+<% content_for :title, "Log metrics · RailsDeck" %>
+<header class="page-header"><h1>Log metrics</h1></header>
+
+<% if @metrics.empty? %>
+  <p class="notice">No log metrics yet. <%= link_to "Start with a log query", logs_path %>.</p>
+<% else %>
+  <ul>
+    <% @metrics.each do |metric| %>
+      <li><%= link_to metric.name, log_metric_path(metric) %> · <%= LogMetric::AGGREGATIONS.fetch(metric.aggregation) %></li>
+    <% end %>
+  </ul>
+<% end %>

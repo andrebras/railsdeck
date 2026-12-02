@@ -1,0 +1,33 @@
+<% content_for :title, "Services · RailsDeck" %>
+<header class="page-header">
+  <h1>Services</h1>
+</header>
+
+<% if @error %>
+  <p class="notice notice-error" role="alert"><%= @error %></p>
+<% elsif @services.empty? %>
+  <p class="notice">No services sent logs or traces in this time range.</p>
+<% else %>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Service</th><th scope="col">Environment</th><th scope="col">Logs</th><th scope="col">Spans</th></tr></thead>
+      <tbody>
+        <% @services.each do |entry| %>
+          <% scope = @filter.to_params.merge(service: entry.fetch("service"), environment: entry.fetch("environment")) %>
+          <tr>
+            <td><%= link_to entry.fetch("service"), service_path(scope) %></td>
+            <td><%= entry.fetch("environment").presence || "Unspecified" %></td>
+            <td><%= number_with_delimiter(entry.fetch("log_events")) %></td>
+            <td><%= number_with_delimiter(entry.fetch("spans")) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>
+
+<section class="service-connect" aria-labelledby="connect-service">
+  <h2 id="connect-service">Connect a service</h2>
+  <p>Send OTLP logs or spans with a <code>service.name</code>, <code>deployment.environment.name</code>, and <code>service.version</code>. Use the Collector endpoint and a bearer token from your installation.</p>
+  <p><%= link_to "Configuration and example", "https://github.com/andrebras/railsdeck#run-locally", rel: "noopener" %></p>
+</section>

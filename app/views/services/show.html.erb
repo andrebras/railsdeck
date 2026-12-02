@@ -1,0 +1,37 @@
+<% content_for :title, "Service · RailsDeck" %>
+<header class="page-header">
+  <%= link_to "All services", services_path %>
+  <h1><%= @filter&.service || "Service" %></h1>
+  <% if @filter&.service %>
+    <p><%= @filter.environment.presence || "All environments" %> · <%= Telemetry::LogFilter::WINDOWS.fetch(@filter.window).inspect %></p>
+    <nav class="scope-links" aria-label="Investigation"><%= link_to "Logs", logs_path(@filter.to_params) %><%= link_to "Exceptions", errors_path(@filter.to_params) %></nav>
+  <% end %>
+</header>
+
+<% if @error %>
+  <p class="notice notice-error" role="alert"><%= @error %></p>
+<% else %>
+  <h2>Operations by total span time</h2>
+  <p>Counts and timings are based on received spans.</p>
+  <% if @operations.empty? %>
+    <p class="notice">No spans arrived for this service in the selected time range.</p>
+  <% else %>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Operation</th><th scope="col">Kind</th><th scope="col">Spans</th><th scope="col">Errors</th><th scope="col">p95</th><th scope="col">Total</th></tr></thead>
+        <tbody>
+          <% @operations.each do |operation| %>
+            <tr>
+              <td><%= operation.fetch("operation") %></td>
+              <td><%= operation.fetch("kind").presence || "Unspecified" %></td>
+              <td><%= number_with_delimiter(operation.fetch("samples")) %></td>
+              <td><%= number_with_delimiter(operation.fetch("errors")) %></td>
+              <td><%= number_with_precision(operation.fetch("p95_ms"), precision: 2) %> ms</td>
+              <td><%= number_with_precision(operation.fetch("total_ms"), precision: 2) %> ms</td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+  <% end %>
+<% end %>
