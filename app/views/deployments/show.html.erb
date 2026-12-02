@@ -30,6 +30,6 @@
     </div>
     <p>Evaluation ended at <%= @result.to.utc.strftime("%H:%M:%S UTC") %>.</p>
   <% end %>
-<% else %>
+<% elsif Current.user.operator? %>
   <p class="notice"><%= link_to "Set up a release check for this service", new_release_policy_path(service: @deployment.service, environment: @deployment.environment) %>.</p>
 <% end %>

@@ -1,4 +1,6 @@
 class LogMetricsController < ApplicationController
+  before_action :require_operator
+
   def index
     @metrics = Current.user.log_metrics.order(:name, :id)
   end
@@ -19,7 +21,7 @@ class LogMetricsController < ApplicationController
     @filter = Telemetry::LogFilter.new(params)
     attributes = params.expect(log_metric: %i[ name aggregation value_attribute ])
     @metric = Current.user.log_metrics.build(attributes.merge(filters: @filter.to_params.except(:before, :after, :window)))
-    if @metric.save
+    if save_configuration(@metric, "log_metric_created")
       redirect_to log_metric_path(@metric), notice: "Log metric created.", status: :see_other
     else
       render :new, status: :unprocessable_entity

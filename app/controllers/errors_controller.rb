@@ -1,6 +1,6 @@
 class ErrorsController < ApplicationController
   def index
-    @filter = Telemetry::LogFilter.new(params.slice(:service, :environment, :window, :before, :after))
+    @filter = investigation_filter(params.slice(:service, :environment, :window, :before, :after))
     @groups = Telemetry::Errors.new.groups(@filter)
   rescue Telemetry::LogFilter::Invalid => error
     @error = error.message

@@ -1,6 +1,6 @@
 <% content_for :title, "Metrics · RailsDeck" %>
 <header class="page-header"><h1>Metrics</h1></header>
-<p class="scope-links"><%= link_to "Log-derived metrics", log_metrics_path %> <%= link_to "GitHub Actions runners", integrations_github_actions_path %></p>
+<p class="scope-links"><%= link_to "Audit history", audit_events_path %> <%= link_to "Log-derived metrics", log_metrics_path %> <%= link_to "GitHub Actions runners", integrations_github_actions_path %></p>
 <h2>Scrape targets</h2>
 <% if @error %>
   <p class="notice notice-error" role="alert"><%= @error %></p>

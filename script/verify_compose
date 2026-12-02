@@ -29,3 +29,37 @@ export PROMETHEUS_URL=http://127.0.0.1:9090
 export RAILS_ENV=test RAILSDECK_TELEMETRY_INTEGRATION=1
 bin/rails db:prepare
 bin/rails test test/integration/telemetry_investigation_test.rb
+
+./script/log_archive enable
+demo=$(./script/send_demo_telemetry)
+trace_id=${demo##* }
+[[ "$trace_id" =~ ^[0-9a-f]{32}$ ]]
+archived=0
+for attempt in {1..15}; do
+  archived=$(docker compose exec -T clickhouse /bin/sh -ec \
+    'clickhouse-client --user railsdeck_admin --password "$CLICKHOUSE_PASSWORD" --param_trace_id="$1" --query "SELECT count() FROM railsdeck.otel_logs_archive WHERE TraceId = {trace_id:String}"' railsdeck "$trace_id")
+  if [[ "$archived" == 1 ]]; then break; fi
+  sleep 1
+done
+[[ "$archived" == 1 ]]
+# Round up by a second so events from the current second fall inside the archive window.
+from=$(date -u -d '5 minutes ago' +%FT%TZ)
+sleep 1
+to=$(date -u +%FT%TZ)
+restore_output=$(./script/log_archive restore screenshot-demo "$from" "$to")
+restored_id=$(awk '/^Restore ID / { print $3 }' <<<"$restore_output")
+[[ "$restored_id" =~ ^[0-9a-f-]{36}$ ]]
+restored=$(docker compose exec -T clickhouse /bin/sh -ec \
+  'clickhouse-client --user railsdeck_admin --password "$CLICKHOUSE_PASSWORD" --param_trace_id="$1" --param_restore_id="$2" --query "SELECT count() FROM railsdeck.otel_logs_restored WHERE TraceId = {trace_id:String} AND RestoreId = {restore_id:UUID}"' railsdeck "$trace_id" "$restored_id")
+[[ "$restored" == 1 ]]
+
+# Use a separate Compose project and start only its empty datastores before restoring.
+recovery_project="railsdeck-recovery-$(openssl rand -hex 5)"
+work=$(mktemp -d)
+trap 'COMPOSE_PROJECT_NAME="$recovery_project" docker compose down --volumes >/dev/null 2>&1 || true; rm -rf "$work"; rm -f "$tmp"' EXIT
+./script/backup "$work/backup"
+COMPOSE_PROJECT_NAME="$recovery_project" docker compose up -d --wait --wait-timeout 120 postgres clickhouse
+COMPOSE_PROJECT_NAME="$recovery_project" ./script/restore_backup --into-empty-install "$work/backup"
+recovered=$(COMPOSE_PROJECT_NAME="$recovery_project" docker compose exec -T clickhouse /bin/sh -ec \
+  'clickhouse-client --user railsdeck_admin --password "$CLICKHOUSE_PASSWORD" --param_trace_id="$1" --query "SELECT count() FROM railsdeck.otel_logs WHERE TraceId = {trace_id:String}"' railsdeck "$trace_id")
+[[ "$recovered" == 1 ]]

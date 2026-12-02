@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+if [[ $# != 2 || "$1" != --into-empty-install || ! -d "$2" ]]; then
+  printf '%s\n' 'Usage: script/restore_backup --into-empty-install BACKUP_DIRECTORY' >&2
+  exit 2
+fi
+bundle=$(cd "$2" && pwd)
+(cd "$bundle" && sha256sum --strict -c SHA256SUMS)
+cd "$repo"
+archive="railsdeck-restore-$(openssl rand -hex 12).zip"
+
+ch() {
+  docker compose exec -T clickhouse /bin/sh -ec \
+    'clickhouse-client --user railsdeck_admin --password "$CLICKHOUSE_PASSWORD" --query "$1"' railsdeck "$1"
+}
+
+pg_tables() {
+  docker compose exec -T postgres /bin/sh -ec \
+    'PGPASSWORD="$POSTGRES_PASSWORD" psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -Atq -c "$1"' railsdeck "$1"
+}
+
+if [[ -n $(docker compose ps --status running -q web log-alerts collector) ]]; then
+  printf '%s\n' 'Stop RailsDeck web, log-alerts, and Collector before restoring.' >&2
+  exit 2
+fi
+if [[ $(ch "SELECT count() FROM system.tables WHERE database = 'railsdeck'") != 0 ||
+      $(pg_tables "SELECT count(*) FROM pg_tables WHERE schemaname = 'public'") != 0 ]]; then
+  printf '%s\n' 'Both target databases must be empty. Use a fresh Compose installation.' >&2
+  exit 2
+fi
+
+trap 'docker compose exec -T clickhouse rm -f "/var/lib/clickhouse/railsdeck-backups/$archive" >/dev/null 2>&1 || true' EXIT
+docker compose exec -T --user clickhouse clickhouse /bin/sh -ec \
+  'umask 077; cat > "/var/lib/clickhouse/railsdeck-backups/$1"' railsdeck "$archive" < "$bundle/clickhouse.zip"
+ch "RESTORE DATABASE railsdeck FROM Disk('backups', '$archive')"
+docker compose exec -T postgres /bin/sh -ec \
+  'PGPASSWORD="$POSTGRES_PASSWORD" pg_restore --single-transaction --exit-on-error --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' \
+  < "$bundle/postgres.dump"
+printf '%s\n' 'Restore completed. Start RailsDeck and verify the restored data before changing traffic.'

@@ -1,7 +1,7 @@
 <% content_for :title, "Deployments · RailsDeck" %>
 <header class="page-header">
   <h1>Deployments</h1>
-  <%= link_to "Set up release check", new_release_policy_path %>
+  <% if Current.user.operator? %><%= link_to "Set up release check", new_release_policy_path %><% end %>
 </header>
 
 <% if @deployments.empty? %>

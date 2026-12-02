@@ -3,8 +3,8 @@ class TracesController < ApplicationController
     @trace_id = params[:id]
     raise ActiveRecord::RecordNotFound unless Telemetry::Traces::ID_PATTERN.match?(@trace_id) && @trace_id != "0" * 32
 
-    @context = Telemetry::LogFilter.new(params.slice(:window, :before, :after, :environment))
-    @origin = Telemetry::LogFilter.new(params)
+    @context = investigation_filter(params.slice(:window, :before, :after, :environment))
+    @origin = investigation_filter(params)
     # A trace can cross services. Keep the environment and time range of the originating search.
     spans = Telemetry::Traces.new.find(@trace_id, @context)
     @span_limit_reached = spans.size > Telemetry::Traces::LIMIT

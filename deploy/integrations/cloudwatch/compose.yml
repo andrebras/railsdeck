@@ -1,0 +1,28 @@
+name: railsdeck-cloudwatch
+
+services:
+  cloudfront:
+    image: prom/cloudwatch-exporter:0.18.0
+    environment:
+      AWS_PROFILE: ${AWS_PROFILE:-default}
+      AWS_CONFIG_FILE: /aws/config
+      AWS_SHARED_CREDENTIALS_FILE: /aws/credentials
+    volumes:
+      - ./cloudfront.yml:/config/config.yml:ro
+      - ${AWS_CONFIG_PATH:?Set AWS_CONFIG_PATH to a directory with read-only AWS CLI profile configuration}:/aws:ro
+    ports:
+      - "127.0.0.1:19106:9106"
+    restart: unless-stopped
+
+  ec2:
+    image: prom/cloudwatch-exporter:0.18.0
+    environment:
+      AWS_PROFILE: ${AWS_PROFILE:-default}
+      AWS_CONFIG_FILE: /aws/config
+      AWS_SHARED_CREDENTIALS_FILE: /aws/credentials
+    volumes:
+      - ./ec2.yml:/config/config.yml:ro
+      - ${AWS_CONFIG_PATH:?Set AWS_CONFIG_PATH to a directory with read-only AWS CLI profile configuration}:/aws:ro
+    ports:
+      - "127.0.0.1:19107:9106"
+    restart: unless-stopped

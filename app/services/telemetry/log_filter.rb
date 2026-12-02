@@ -9,9 +9,10 @@ module Telemetry
       coalesce(nullIf(ResourceAttributes['deployment.environment.name'], ''), ResourceAttributes['deployment.environment'])
     SQL
 
-    attr_reader :window, :service, :environment, :severity, :text, :event, :version, :attribute, :value, :from, :to
+    attr_reader :window, :service, :environment, :severity, :text, :event, :version, :attribute, :value, :from, :to, :allowed_environments
 
-    def initialize(parameters, now: Time.current)
+    def initialize(parameters, now: Time.current, allowed_environments: nil)
+      @allowed_environments = allowed_environments
       @window = field(parameters, :window, 3) || "15m"
       @service = field(parameters, :service, 200)
       @environment = field(parameters, :environment, 100)
@@ -49,6 +50,14 @@ module Telemetry
       if @service
         predicates << "ServiceName = {service:String}"
         bindings[:service] = @service
+      end
+      if @allowed_environments
+        environments = @allowed_environments.each_with_index.map do |environment, index|
+          key = :"allowed_environment_#{index}"
+          bindings[key] = environment
+          "{#{key}:String}"
+        end
+        predicates << (environments.empty? ? "0" : "#{ENVIRONMENT} IN (#{environments.join(', ')})")
       end
       if @environment
         predicates << "#{ENVIRONMENT} = {environment:String}"
@@ -103,7 +112,12 @@ module Telemetry
 
     def parse_time(value, now)
       return now.utc unless value
-      time = Time.iso8601(value).utc
+      iso_value = case value
+      when /\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}\z/ then "#{value}:00Z"
+      when /\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\z/ then "#{value}Z"
+      else value
+      end
+      time = Time.iso8601(iso_value).utc
       raise Invalid, "Choose an end time in the past." if time > now + 5.seconds
       raise Invalid, "Choose an end time within the last 30 days." if time < now - 30.days
 

@@ -3,9 +3,12 @@ Rails.application.routes.draw do
   resources :logs, only: :index
   resources :traces, only: :show
   resources :saved_views, only: %i[ create destroy ]
-  resources :deployments, only: %i[ index show create ]
+  resources :deployments, only: %i[ index show create ] do
+    resource :release_result, only: :show
+  end
   resources :release_policies, only: %i[ new create ]
   resources :metrics, only: :index
+  resources :audit_events, only: :index
   namespace :integrations do
     get "github_actions", to: "github_actions#index"
     post "github_actions/webhook", to: "github_actions#receive"

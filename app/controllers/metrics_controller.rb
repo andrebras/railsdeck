@@ -1,4 +1,6 @@
 class MetricsController < ApplicationController
+  before_action :require_operator
+
   def index
     @targets = Metrics::Targets.new.call
   rescue Metrics::Targets::Unavailable => error

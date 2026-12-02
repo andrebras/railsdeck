@@ -82,3 +82,45 @@ Sampling changes future searchable records and their alerts. Log-derived metrics
 To connect runner job telemetry, configure `RAILSDECK_GITHUB_WEBHOOK_SECRET` and a comma-separated `RAILSDECK_GITHUB_REPOSITORIES` allowlist. Add a GitHub JSON webhook for **Workflow jobs** at `https://<railsdeck-host>/integrations/github_actions/webhook`, with the same secret. The Metrics page links to the runner view, which distinguishes queue wait from job runtime and leaves a duration blank when its source timestamps are unavailable.
 
 See the [independent probe deployment](deploy/probe/README.md) for HTTPS uptime and certificate checks on a separate host.
+
+## Log archives
+
+Archiving is optional. The local archive retains incoming redacted logs before sampling for 30 days. It consumes ClickHouse storage, so size the data volume accordingly.
+
+```sh
+./script/log_archive enable
+./script/log_archive restore screenshot-demo 2026-12-01T10:00:00Z 2026-12-01T11:00:00Z
+```
+
+Search cold rows by selecting **Archive** in Logs Explorer and choosing their original time range. A restore copies the selected service and time range into an isolated result, accessible for three days using **Restored** and its restore ID. It leaves the searchable alerts' input unchanged. The archive begins with events received after enabling it. This installation keeps the archive on the local ClickHouse volume. Use a separate deployment backup to protect against volume loss.
+
+See the [infrastructure integration examples](deploy/integrations/README.md) for Atlas, EC2, CloudFront, and Kubernetes.
+
+## Backup and restore
+
+Run the following on a Compose host with GNU coreutils and sufficient free storage. Stop ingestion and close the web and log worker for a maintenance-window backup if you require an aligned application and telemetry snapshot. The script captures PostgreSQL and ClickHouse sequentially.
+
+```sh
+./script/backup /secure/path/railsdeck-backup
+```
+
+Copy the resulting directory to encrypted storage outside the host. Preserve configuration and secrets separately. The backup includes Rails metadata, logs, spans, archived logs, and ClickHouse view definitions. It excludes Prometheus time series, Alertmanager runtime state, and in-flight Collector data. Back those up separately if you require them.
+
+Restore into a clean Compose project. Start only its `postgres` and `clickhouse` services and wait for them to be healthy.
+
+```sh
+./script/restore_backup --into-empty-install /secure/path/railsdeck-backup
+docker compose up -d --wait
+```
+
+Verify the restored account, saved filters, alerts, and a known log and trace. If a restore fails partway through, investigate the error and retry into another clean project. This script refuses to overwrite an existing data set.
+
+CI can read the advisory result from `GET /deployments/:id/release_result` with the same bearer token used to record the deployment. The JSON includes the state, evaluation window, outcome counts, and failure rates when available. `advisory` is always true, so a client can surface the result in its run summary without coupling promotion to the monitoring service.
+
+For a read-only collaborator, create an account with `railsdeck:user`, then assign its environment access, using `|` between environment names.
+
+```sh
+docker compose exec web bin/rails 'railsdeck:access[viewer@example.com,viewer,staging|test]'
+```
+
+Operators can configure rules and view all environments. Viewers can investigate their allowed environments. Use distinct OTLP credentials and deployments when different organisations must be isolated.

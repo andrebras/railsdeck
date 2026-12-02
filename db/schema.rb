@@ -10,9 +10,19 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_093000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_094500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "audit_events", force: :cascade do |t|
+    t.bigint "actor_id"
+    t.string "action", limit: 80, null: false
+    t.string "resource", limit: 50, null: false
+    t.bigint "record_id", null: false
+    t.datetime "created_at", null: false
+    t.index ["actor_id"], name: "index_audit_events_on_actor_id"
+    t.index ["created_at"], name: "index_audit_events_on_created_at"
+  end
 
   create_table "deployments", force: :cascade do |t|
     t.string "service", limit: 200, null: false
@@ -121,9 +131,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_093000) do
     t.string "password_digest", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "role", limit: 20, default: "operator", null: false
+    t.string "allowed_environments", limit: 100, default: [], null: false, array: true
     t.index ["email_address"], name: "index_users_on_email_address", unique: true
+    t.check_constraint "role::text <> 'viewer'::text OR cardinality(allowed_environments) > 0", name: "viewers_have_environment_access"
+    t.check_constraint "role::text = ANY (ARRAY['operator'::character varying::text, 'viewer'::character varying::text])", name: "users_valid_role"
   end
 
+  add_foreign_key "audit_events", "users", column: "actor_id", on_delete: :nullify
   add_foreign_key "log_alerts", "users"
   add_foreign_key "log_metric_points", "log_metrics"
   add_foreign_key "log_metrics", "users"

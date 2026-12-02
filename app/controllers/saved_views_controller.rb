@@ -1,6 +1,6 @@
 class SavedViewsController < ApplicationController
   def create
-    filter = Telemetry::LogFilter.new(params)
+    filter = investigation_filter(params)
     filters = filter.to_params.except(:before, :after)
     view = Current.user.saved_views.build(name: params[:name], filters: filters)
 

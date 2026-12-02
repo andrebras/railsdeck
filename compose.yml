@@ -53,6 +53,7 @@ services:
     volumes:
       - clickhouse:/var/lib/clickhouse
       - ./deploy/clickhouse/users.xml:/etc/clickhouse-server/users.d/railsdeck.xml:ro
+      - ./deploy/clickhouse/backup_disk.xml:/etc/clickhouse-server/config.d/railsdeck-backups.xml:ro
     healthcheck:
       test: ["CMD-SHELL", "clickhouse-client --user railsdeck_admin --password \"$$CLICKHOUSE_PASSWORD\" --query 'SELECT 1'"]
       interval: 5s
@@ -65,7 +66,7 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        for sql in /migrations/*.sql; do
+        for sql in /migrations/[0-9][0-9][0-9]_*.sql; do
           clickhouse-client --host clickhouse --user railsdeck_admin --password "$$CLICKHOUSE_PASSWORD" --multiquery < "$$sql"
         done
     environment:

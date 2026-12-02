@@ -1,6 +1,6 @@
 class ServicesController < ApplicationController
   def index
-    @filter = Telemetry::LogFilter.new(params.slice(:window, :before, :after))
+    @filter = investigation_filter(params.slice(:window, :before, :after))
     @services = Telemetry::Services.new.discover(@filter)
   rescue Telemetry::LogFilter::Invalid => error
     @error = error.message
@@ -11,7 +11,7 @@ class ServicesController < ApplicationController
   end
 
   def show
-    @filter = Telemetry::LogFilter.new(params.slice(:service, :environment, :window, :before, :after))
+    @filter = investigation_filter(params.slice(:service, :environment, :window, :before, :after))
     raise Telemetry::LogFilter::Invalid, "Choose a service." unless @filter.service
 
     @operations = Telemetry::Services.new.operations(@filter)

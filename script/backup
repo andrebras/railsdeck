@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+if [[ $# != 1 || -e "$1" ]]; then
+  printf '%s\n' 'Usage: script/backup NEW_DIRECTORY' >&2
+  exit 2
+fi
+parent=$(cd "$(dirname "$1")" && pwd)
+target="$parent/$(basename "$1")"
+umask 077
+bundle=$(mktemp -d "$parent/.railsdeck-backup.XXXXXXXX")
+archive="$(basename "$bundle").zip"
+cd "$repo"
+ch() {
+  docker compose exec -T clickhouse /bin/sh -ec \
+    'clickhouse-client --user railsdeck_admin --password "$CLICKHOUSE_PASSWORD" --query "$1"' railsdeck "$1"
+}
+
+cleanup() {
+  docker compose exec -T clickhouse rm -f "/var/lib/clickhouse/railsdeck-backups/$archive" >/dev/null 2>&1 || true
+  if [[ -d "$bundle" ]]; then rm -rf "$bundle"; fi
+}
+trap cleanup EXIT
+
+docker compose exec -T postgres /bin/sh -ec \
+  'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U "$POSTGRES_USER" --no-owner --no-acl --format=custom "$POSTGRES_DB"' \
+  > "$bundle/postgres.dump"
+
+ch "BACKUP DATABASE railsdeck TO Disk('backups', '$archive')"
+docker compose cp "clickhouse:/var/lib/clickhouse/railsdeck-backups/$archive" "$bundle/clickhouse.zip"
+chmod 600 "$bundle/clickhouse.zip"
+(
+  cd "$bundle"
+  sha256sum postgres.dump clickhouse.zip > SHA256SUMS
+)
+if [[ -e "$target" ]]; then
+  printf 'Backup target already exists: %s\n' "$target" >&2
+  exit 2
+fi
+mv -T -n "$bundle" "$target"
+if [[ -d "$bundle" ]]; then
+  printf 'Backup target was created concurrently: %s\n' "$target" >&2
+  exit 2
+fi
+printf 'Backup saved to %s\n' "$target"

@@ -68,6 +68,19 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
     get errors_path(service: "screenshot-demo", environment: "development")
     assert_response :success
     assert_select "summary", text: "BrowserTimeout"
+    assert AuditEvent.exists?(actor: users(:one), action: "log_alert_created", record_id: alert.id)
+
+    viewer = users(:two)
+    viewer.update!(role: "viewer", allowed_environments: [ "staging" ])
+    sign_in_as viewer
+    get logs_path, params: filters
+    assert_response :success
+    assert_select "summary", text: "Browser timed out during screenshot render", count: 0
+
+    viewer.update!(allowed_environments: [ "development" ])
+    get logs_path, params: filters
+    assert_response :success
+    assert_select "summary", text: "Browser timed out during screenshot render"
   end
 
   test "builds a release result from real OTLP evidence" do

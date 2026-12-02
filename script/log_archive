@@ -1,0 +1,57 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+
+usage() {
+  printf '%s\n' 'Usage: script/log_archive enable | disable | restore SERVICE FROM_UTC TO_UTC' >&2
+  exit 2
+}
+
+query() {
+  docker compose exec -T clickhouse /bin/sh -ec \
+    'clickhouse-client --user railsdeck_admin --password "$CLICKHOUSE_PASSWORD" "$@"' railsdeck "$@"
+}
+
+case "${1:-}" in
+  enable)
+    [[ $# == 1 ]] || usage
+    query --multiquery < deploy/clickhouse/enable_archive.sql
+    printf 'Future redacted logs will be archived before sampling.\n'
+    ;;
+  disable)
+    [[ $# == 1 ]] || usage
+    query --query 'DROP VIEW IF EXISTS railsdeck.archive_ingest'
+    printf 'Archiving is paused. Existing archived events retain their existing expiration.\n'
+    ;;
+  restore)
+    [[ $# == 4 && -n "$2" && -n "$3" && -n "$4" ]] || usage
+    service=$2
+    from=$3
+    to=$4
+    utc_timestamp='^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}Z$'
+    [[ "$from" =~ $utc_timestamp && "$to" =~ $utc_timestamp && "$from" < "$to" ]] || usage
+    limits=$(query --param_from="$from" --param_to="$to" --query "
+      WITH parseDateTimeBestEffort({from:String}, 'UTC') AS from_utc,
+           parseDateTimeBestEffort({to:String}, 'UTC') AS to_utc
+      SELECT to_utc <= now() AND from_utc >= now() - INTERVAL 30 DAY AND dateDiff('second', from_utc, to_utc) <= 86400
+    ")
+    if [[ "$limits" != 1 ]]; then
+      printf 'Choose a past archive window of up to 24 hours within the last 30 days.\n' >&2
+      exit 2
+    fi
+
+    restore_id=$(query --query 'SELECT generateUUIDv4()')
+    query --param_service="$service" --param_from="$from" --param_to="$to" --param_restore_id="$restore_id" --query "
+      INSERT INTO railsdeck.otel_logs_restored
+      SELECT *, {restore_id:UUID} AS RestoreId, now() AS RestoredAt
+      FROM railsdeck.otel_logs_archive
+      WHERE ServiceName = {service:String}
+        AND Timestamp >= parseDateTimeBestEffort({from:String}, 'UTC')
+        AND Timestamp < parseDateTimeBestEffort({to:String}, 'UTC')
+    "
+    printf 'Restore ID %s is available for three days.\n' "$restore_id"
+    printf 'Open Logs, select Restored, enter that ID, and choose a time range containing the original events.\n'
+    ;;
+  *) usage ;;
+esac

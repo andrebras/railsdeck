@@ -40,7 +40,27 @@
     <%= form.label :value, "Attribute value" %>
     <%= form.text_field :value, value: @filter&.value, maxlength: 300 %>
   </div>
+  <div>
+    <%= form.label :source, "Source" %>
+    <%= form.select :source, [["Searchable logs", "searchable"], ["Archive", "archive"], ["Restored", "restored"]], { selected: @source } %>
+  </div>
+  <div>
+    <%= form.label :restore_id, "Restore ID (restored logs only)" %>
+    <%= form.text_field :restore_id, value: @restore_id, maxlength: 36 %>
+  </div>
   <% unless @live %>
+    <div>
+      <%= form.label :before, "End time (UTC, optional)" %>
+      <%= form.datetime_local_field :before, value: (params[:before].present? ? @filter&.to&.utc&.strftime("%Y-%m-%dT%H:%M:%S") : nil), step: 1 %>
+    </div>
+    <% if params[:after].present? && @filter %>
+      <div>
+        <%= form.label :after, "Start time (UTC)" %>
+        <%= form.datetime_local_field :after, value: @filter.from.utc.strftime("%Y-%m-%dT%H:%M:%S"), step: 1 %>
+      </div>
+    <% end %>
+  <% end %>
+  <% if @source == "searchable" && !@live %>
     <div>
       <%= form.label :facet, "Break down by" %>
       <%= form.select :facet, Telemetry::LogFacets::DIMENSIONS.map { |key, (name, _)| [name, key] }, { selected: @facet, include_blank: "None" } %>
@@ -50,7 +70,7 @@
   <%= form.submit "Search" %>
 <% end %>
 
-<% if @filter && @saved_views %>
+<% if @source == "searchable" && @filter && @saved_views %>
   <section class="saved-views" aria-label="Saved views">
     <% filter_parameters = @filter.to_params.except(:before, :after) %>
     <% if @live %>
@@ -58,9 +78,11 @@
     <% else %>
       <%= link_to "Live view", logs_path(filter_parameters.merge(live: "1")) %>
     <% end %>
-    <%= link_to "Create alert", new_log_alert_path(@filter.to_params) %>
-    <%= link_to "Create metric", new_log_metric_path(@filter.to_params) %>
-    <%= link_to "Set up release check", new_release_policy_path(@filter.to_params) %>
+    <% if Current.user.operator? %>
+      <%= link_to "Create alert", new_log_alert_path(@filter.to_params) %>
+      <%= link_to "Create metric", new_log_metric_path(@filter.to_params) %>
+      <%= link_to "Set up release check", new_release_policy_path(@filter.to_params) %>
+    <% end %>
     <% @saved_views.each do |view| %>
       <%= link_to view.name, logs_path(view.filters) %>
       <%= button_to "Remove", saved_view_path(view), method: :delete, class: "secondary", aria: { label: "Remove #{view.name}" } %>

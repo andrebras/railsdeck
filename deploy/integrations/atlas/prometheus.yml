@@ -1,0 +1,14 @@
+scrape_configs:
+  - job_name: atlas
+    scheme: https
+    metrics_path: /metrics
+    scrape_interval: 30s
+    basic_auth:
+      username: PROMETHEUS_USER
+      password_file: /run/secrets/atlas_prometheus_password
+    http_sd_configs:
+      - url: https://cloud.mongodb.com/prometheus/v1.0/groups/ATLAS_PROJECT_ID/discovery
+        refresh_interval: 60s
+        basic_auth:
+          username: PROMETHEUS_USER
+          password_file: /run/secrets/atlas_prometheus_password

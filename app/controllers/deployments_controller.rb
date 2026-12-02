@@ -3,22 +3,17 @@ class DeploymentsController < ApplicationController
   protect_from_forgery except: :create
 
   def index
-    @deployments = Deployment.recent.limit(100)
+    @deployments = Deployment.visible_to(Current.user).recent.limit(100)
   end
 
   def show
-    @deployment = Deployment.find(params[:id])
+    @deployment = Deployment.visible_to(Current.user).find(params[:id])
     @policy = ReleasePolicy.find_by(service: @deployment.service, environment: @deployment.environment)
     @result = Telemetry::CheckRelease.new.call(@deployment, @policy) if @policy
   end
 
   def create
-    expected = ENV["RAILSDECK_DEPLOY_TOKEN"]
-    provided = request.authorization.to_s.delete_prefix("Bearer ")
-    unless expected.present? && request.authorization.to_s.start_with?("Bearer ") &&
-        ActiveSupport::SecurityUtils.secure_compare(provided, expected)
-      return head :unauthorized
-    end
+    return head :unauthorized unless Deployments::Token.valid?(request.authorization)
 
     attributes = params.expect(deployment: %i[ service environment version stable_version external_id deployed_at ])
     identity = attributes.slice(:service, :environment, :external_id)

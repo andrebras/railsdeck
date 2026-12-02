@@ -3,6 +3,7 @@ module Integrations
     MAX_BODY_BYTES = 1.megabyte
     ACTIONS = %w[queued in_progress completed].freeze
 
+    before_action :require_operator, only: :index
     allow_unauthenticated_access only: :receive
     protect_from_forgery except: :receive
 
