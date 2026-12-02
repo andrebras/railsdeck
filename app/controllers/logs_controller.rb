@@ -1,6 +1,7 @@
 class LogsController < ApplicationController
   def index
     @filter = Telemetry::LogFilter.new(params)
+    @deployments = Deployment.for_logs(@filter)
     @saved_views = Current.user.saved_views.order(:name, :id)
     logs = Telemetry::Logs.new
     entries = logs.search(@filter)

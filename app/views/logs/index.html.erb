@@ -17,6 +17,10 @@
     <%= form.text_field :environment, value: @filter&.environment, maxlength: 100 %>
   </div>
   <div>
+    <%= form.label :version %>
+    <%= form.text_field :version, value: @filter&.version, maxlength: 200 %>
+  </div>
+  <div>
     <%= form.label :severity %>
     <%= form.select :severity, Telemetry::LogFilter::SEVERITIES.keys.map { |level| [level.capitalize, level] }, { include_blank: "All severities", selected: @filter&.severity } %>
   </div>
@@ -42,12 +46,13 @@
 <% if @filter && @saved_views %>
   <section class="saved-views" aria-label="Saved views">
     <%= link_to "Create alert", new_log_alert_path(@filter.to_params) %>
+    <%= link_to "Set up release check", new_release_policy_path(@filter.to_params) %>
     <% @saved_views.each do |view| %>
       <%= link_to view.name, logs_path(view.filters) %>
       <%= button_to "Remove", saved_view_path(view), method: :delete, class: "secondary", aria: { label: "Remove #{view.name}" } %>
     <% end %>
     <%= form_with url: saved_views_path do |form| %>
-      <% @filter.to_params.except(:before).each do |name, value| %>
+      <% @filter.to_params.except(:before, :after).each do |name, value| %>
         <%= form.hidden_field name, value: value, id: nil %>
       <% end %>
       <%= form.text_field :name, aria: { label: "Saved view name" }, placeholder: "View name", required: true, maxlength: 80 %>

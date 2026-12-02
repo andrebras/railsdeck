@@ -21,7 +21,7 @@
   <p class="notice notice-error" role="alert"><%= @alert.errors.full_messages.to_sentence %></p>
 <% end %>
 <%= form_with model: @alert, class: "filters" do |form| %>
-  <% @filter.to_params.except(:before).each do |name, value| %>
+  <% @filter.to_params.except(:before, :after).each do |name, value| %>
     <%= hidden_field_tag name, value, id: nil %>
   <% end %>
   <div>

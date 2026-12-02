@@ -9,7 +9,7 @@ module Telemetry
       coalesce(nullIf(ResourceAttributes['deployment.environment.name'], ''), ResourceAttributes['deployment.environment'])
     SQL
 
-    attr_reader :window, :service, :environment, :severity, :text, :event, :attribute, :value, :from, :to
+    attr_reader :window, :service, :environment, :severity, :text, :event, :version, :attribute, :value, :from, :to
 
     def initialize(parameters, now: Time.current)
       @window = field(parameters, :window, 3) || "15m"
@@ -17,11 +17,20 @@ module Telemetry
       @environment = field(parameters, :environment, 100)
       @severity = field(parameters, :severity, 5)
       @text = field(parameters, :q, 300)
+      @version = field(parameters, :version, 200)
       @event = field(parameters, :event, 200)
       @attribute = field(parameters, :attribute, 200)
       @value = field(parameters, :value, 300)
       @to = parse_time(field(parameters, :before, 35), now)
       @from = @to - WINDOWS.fetch(@window) { raise Invalid, "Choose a supported time range." }
+      @after = field(parameters, :after, 35)
+      if @after
+        explicit_start = parse_time(@after, now)
+        raise Invalid, "Choose a start within the selected time range." unless explicit_start >= @from && explicit_start < @to
+
+        @from = explicit_start
+      end
+
 
       raise Invalid, "Choose a supported severity." if @severity && !SEVERITIES.key?(@severity)
       raise Invalid, "Enter both an attribute key and value." if @attribute.nil? != @value.nil?
@@ -44,6 +53,10 @@ module Telemetry
       if @environment
         predicates << "#{ENVIRONMENT} = {environment:String}"
         bindings[:environment] = @environment
+      end
+      if @version
+        predicates << "ResourceAttributes['service.version'] = {version:String}"
+        bindings[:version] = @version
       end
       if @severity
         predicates << "SeverityNumber >= {severity:UInt8} AND SeverityNumber < {next_severity:UInt8}"
@@ -73,7 +86,7 @@ module Telemetry
 
     def to_params
       { window: @window, service: @service, environment: @environment, severity: @severity,
-        q: @text, event: @event, attribute: @attribute, value: @value, before: @to.iso8601(6) }.compact
+        q: @text, event: @event, version: @version, attribute: @attribute, value: @value, before: @to.iso8601(6), after: @after && @from.iso8601(6) }.compact
     end
 
     private

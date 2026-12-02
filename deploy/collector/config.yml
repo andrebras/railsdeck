@@ -21,12 +21,27 @@ processors:
     check_interval: 1s
     limit_mib: 256
     spike_limit_mib: 64
+  transform/redact:
+    error_mode: propagate
+    log_statements:
+      - 'delete_matching_keys(resource.attributes, "(?i)(^|[.])(authorization|proxy[-_]authorization|cookie|set[-_]cookie|password|passwd|secret|access[-_]token|refresh[-_]token|api[-_]key|url[.]query)$")'
+      - 'delete_matching_keys(log.attributes, "(?i)(^|[.])(authorization|proxy[-_]authorization|cookie|set[-_]cookie|password|passwd|secret|access[-_]token|refresh[-_]token|api[-_]key|url[.]query)$")'
+      - 'replace_pattern(log.body, "(?i)(bearer +)[a-z0-9._~+/-]+=*", "$$1[REDACTED]") where IsString(log.body)'
+    trace_statements:
+      - 'delete_matching_keys(resource.attributes, "(?i)(^|[.])(authorization|proxy[-_]authorization|cookie|set[-_]cookie|password|passwd|secret|access[-_]token|refresh[-_]token|api[-_]key|url[.]query)$")'
+      - 'delete_matching_keys(span.attributes, "(?i)(^|[.])(authorization|proxy[-_]authorization|cookie|set[-_]cookie|password|passwd|secret|access[-_]token|refresh[-_]token|api[-_]key|url[.]query)$")'
+      - 'delete_matching_keys(spanevent.attributes, "(?i)(^|[.])(authorization|proxy[-_]authorization|cookie|set[-_]cookie|password|passwd|secret|access[-_]token|refresh[-_]token|api[-_]key|url[.]query)$")'
+    metric_statements:
+      - 'delete_matching_keys(resource.attributes, "(?i)(^|[.])(authorization|proxy[-_]authorization|cookie|set[-_]cookie|password|passwd|secret|access[-_]token|refresh[-_]token|api[-_]key|url[.]query)$")'
+      - 'delete_matching_keys(datapoint.attributes, "(?i)(^|[.])(authorization|proxy[-_]authorization|cookie|set[-_]cookie|password|passwd|secret|access[-_]token|refresh[-_]token|api[-_]key|url[.]query)$")'
   batch:
     timeout: 1s
     send_batch_size: 1000
     send_batch_max_size: 2000
 
 exporters:
+  prometheus:
+    endpoint: ${env:OTLP_METRICS_ENDPOINT:-0.0.0.0:9464}
   clickhouse:
     endpoint: ${env:CLICKHOUSE_NATIVE_ENDPOINT:-tcp://clickhouse:9000}
     database: railsdeck
@@ -41,13 +56,26 @@ exporters:
       max_elapsed_time: 10m
 
 service:
+  telemetry:
+    metrics:
+      readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: ${env:COLLECTOR_METRICS_HOST:-0.0.0.0}
+                port: ${env:COLLECTOR_METRICS_PORT:-8888}
   extensions: [bearertokenauth, file_storage]
   pipelines:
     logs:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, transform/redact, batch]
       exporters: [clickhouse]
     traces:
       receivers: [otlp]
-      processors: [memory_limiter, batch]
+      processors: [memory_limiter, transform/redact, batch]
       exporters: [clickhouse]
+
+    metrics:
+      receivers: [otlp]
+      processors: [memory_limiter, transform/redact, batch]
+      exporters: [prometheus]

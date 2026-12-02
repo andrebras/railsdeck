@@ -15,3 +15,9 @@ A single shared service and environment scope follows a user from an alert or de
 - A release check begins in advisory mode. Promotion gates require a validated telemetry source, sufficient traffic, and an explicit timeout policy.
 
 Architectural changes and validation results belong in the repository alongside the implementation.
+
+## First-pass redaction and notification delivery
+
+The shipped Collector drops common secrets from resource, log, span, span event, and metric attributes before batching or disk-backed export. It also masks bearer tokens in string log bodies. It cannot infer arbitrary sensitive fields in nested bodies, messages, URLs, or stack traces. Configure redaction at the producer for those fields and test representative payloads before production use.
+
+A separate Rails worker evaluates searchable-log alerts once per minute and refreshes firing alerts in Alertmanager. A failed query remains visible and keeps any active alert open. Alertmanager groups, routes, and silences alerts. A configured external receiver is needed for notifications. Prometheus evaluates infrastructure rules independently of the Rails worker, PostgreSQL, and ClickHouse.

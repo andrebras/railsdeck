@@ -14,7 +14,7 @@
       <div class="topbar">
         <%= link_to "RailsDeck", root_path, class: "wordmark" %>
         <% if authenticated? %>
-          <nav aria-label="Main"><%= link_to "Logs", logs_path %> <%= link_to "Alerts", log_alerts_path %></nav>
+          <nav aria-label="Main"><%= link_to "Logs", logs_path %> <%= link_to "Metrics", metrics_path %> <%= link_to "Alerts", log_alerts_path %> <%= link_to "Deployments", deployments_path %></nav>
           <%= button_to "Sign out", session_path, method: :delete, form_class: "sign-out" %>
         <% end %>
       </div>

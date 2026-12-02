@@ -1,0 +1,12 @@
+groups:
+  - name: railsdeck
+    rules:
+      - alert: RailsDeckCollectorUnavailable
+        expr: up{job="otel-collector"} == 0 or absent(up{job="otel-collector"})
+        for: 2m
+        labels:
+          service: railsdeck
+          severity: critical
+        annotations:
+          summary: RailsDeck Collector metrics are unavailable
+          description: The OpenTelemetry Collector has been unreachable by Prometheus for two minutes.

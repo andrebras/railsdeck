@@ -50,7 +50,14 @@ send("logs", {"resourceLogs": [{"resource": resource, "scopeLogs": [{
         "traceId": trace_id, "spanId": span_id, "timeUnixNano": str(now),
         "severityNumber": 17, "severityText": "ERROR", "eventName": "render_failed",
         "body": {"stringValue": "Browser timed out during screenshot render"},
-        "attributes": [attribute("error_code", "browser_timeout")],
+        "attributes": [attribute("error_code", "browser_timeout"), attribute("authorization", "demo-private-marker")],
+    }],
+}]}]})
+send("metrics", {"resourceMetrics": [{"resource": resource, "scopeMetrics": [{
+    "scope": scope, "metrics": [{
+        "name": "railsdeck_demo_render_queue_depth",
+        "description": "Synthetic queued renders",
+        "gauge": {"dataPoints": [{"timeUnixNano": str(now), "asInt": "3"}]},
     }],
 }]}]})
 print(f"Sent one failed render; trace ID {trace_id}")

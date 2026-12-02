@@ -8,17 +8,28 @@
   <div class="table-wrap">
     <table>
       <thead>
-        <tr><th scope="col">Alert</th><th scope="col">State</th><th scope="col">Events</th><th scope="col">Threshold</th><th scope="col">Last evaluated</th></tr>
+        <tr><th scope="col">Alert</th><th scope="col">State</th><th scope="col">Events</th><th scope="col">Threshold</th><th scope="col">Last evaluated</th><th scope="col">Delivery</th><th scope="col">Action</th></tr>
       </thead>
       <tbody>
         <% @alerts.each do |alert| %>
           <% context = alert.filters.merge("before" => alert.last_evaluated_at&.iso8601(6)).compact %>
           <tr>
             <td><%= link_to alert.name, logs_path(context) %></td>
-            <td><%= alert.label %></td>
+            <td><%= alert.enabled? ? alert.label : "Paused" %></td>
             <td><%= alert.last_count || "—" %></td>
             <td><%= alert.threshold %> in <%= Telemetry::LogFilter::WINDOWS.fetch(alert.filters.fetch("window")).inspect %></td>
             <td><%= alert.last_evaluated_at&.utc&.strftime("%Y-%m-%d %H:%M:%S UTC") || "Awaiting evaluation" %></td>
+            <td>
+              <% if alert.delivery_error_at %>
+                <span class="delivery-error">Delivery failed</span>
+              <% elsif alert.last_delivery_at %>
+                <%= alert.last_delivery_at.utc.strftime("%Y-%m-%d %H:%M:%S UTC") %>
+              <% else %>
+                <span aria-label="No delivery recorded">—</span>
+              <% end %>
+            </td>
+            <td><%= button_to(alert.enabled? ? "Pause" : "Enable", log_alert_path(alert), method: :patch,
+              params: { enabled: !alert.enabled? }, class: "secondary") %></td>
           </tr>
         <% end %>
       </tbody>

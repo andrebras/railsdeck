@@ -1,0 +1,23 @@
+<% content_for :title, "Release check · RailsDeck" %>
+<header class="page-header">
+  <h1>Set up an advisory release check</h1>
+</header>
+<p>Choose named OTLP events emitted by each version. Emit one outcome per operation and a heartbeat at least once per minute, including when traffic is quiet.</p>
+<% if @policy.errors.any? %>
+  <p class="notice notice-error" role="alert"><%= @policy.errors.full_messages.to_sentence %></p>
+<% end %>
+<%= form_with model: @policy, url: release_policies_path, method: :post, class: "filters" do |form| %>
+  <% { service: "Service", environment: "Environment", success_event: "Success event",
+       failure_event: "Failure event", heartbeat_event: "Heartbeat event" }.each do |field, label| %>
+    <div><%= form.label field, label %><%= form.text_field field, required: true, maxlength: field == :environment ? 100 : 200 %></div>
+  <% end %>
+  <div>
+    <%= form.label :minimum_events, "Minimum outcomes per version" %>
+    <%= form.number_field :minimum_events, required: true, min: 1, max: 1_000_000 %>
+  </div>
+  <div>
+    <%= form.label :maximum_increase, "Regression threshold (percentage points)" %>
+    <%= form.number_field :maximum_increase, required: true, min: 0.01, max: 100, step: 0.01 %>
+  </div>
+  <%= form.submit "Save release check" %>
+<% end %>

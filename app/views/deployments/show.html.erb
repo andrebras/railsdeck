@@ -1,0 +1,35 @@
+<% content_for :title, "Deployment · RailsDeck" %>
+<header class="page-header">
+  <%= link_to "All deployments", deployments_path %>
+  <h1><%= @deployment.service %> · <%= @deployment.version %></h1>
+  <p><%= @deployment.environment %> · <time datetime="<%= @deployment.deployed_at.iso8601 %>"><%= @deployment.deployed_at.utc.strftime("%Y-%m-%d %H:%M:%S UTC") %></time></p>
+  <%= link_to "View deployment logs", logs_path(service: @deployment.service, environment: @deployment.environment, version: @deployment.version, window: "24h") %>
+</header>
+
+<h2>Advisory release check</h2>
+<% if @policy %>
+  <% labels = { waiting_for_data: "Waiting for data", baseline_required: "Stable version required",
+                telemetry_missing: "Telemetry missing", regression: "Regression detected",
+                healthy: "Healthy", evaluation_failed: "Evaluation failed" } %>
+  <p class="notice"><strong><%= labels.fetch(@result.state) %></strong></p>
+  <% if @result.canary %>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th scope="col">Version</th><th scope="col">Outcomes</th><th scope="col">Failures</th><th scope="col">Error rate</th></tr></thead>
+        <tbody>
+          <% [[@deployment.version, @result.canary], [@deployment.stable_version, @result.stable]].each do |version, sample| %>
+            <tr>
+              <td><%= link_to version, logs_path(service: @deployment.service, environment: @deployment.environment,
+                version: version, event: @policy.failure_event, before: @result.to.iso8601(6), after: @result.from.iso8601(6)) %></td>
+              <td><%= sample.total %></td><td><%= sample.failures %></td>
+              <td><%= sample.error_rate.nil? ? "—" : number_to_percentage(sample.error_rate, precision: 1) %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    <p>Evaluation ended at <%= @result.to.utc.strftime("%H:%M:%S UTC") %>.</p>
+  <% end %>
+<% else %>
+  <p class="notice"><%= link_to "Set up a release check for this service", new_release_policy_path(service: @deployment.service, environment: @deployment.environment) %>.</p>
+<% end %>

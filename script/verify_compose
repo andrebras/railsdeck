@@ -24,6 +24,8 @@ export DATABASE_URL="postgresql://railsdeck:$(env_value POSTGRES_PASSWORD)@127.0
 export CLICKHOUSE_URL=http://127.0.0.1:18123
 export CLICKHOUSE_PASSWORD="$(env_value CLICKHOUSE_READER_PASSWORD)"
 export OTLP_TOKEN="$(env_value OTLP_TOKEN)"
+export ALERTMANAGER_URL=http://127.0.0.1:9093
+export PROMETHEUS_URL=http://127.0.0.1:9090
 export RAILS_ENV=test RAILSDECK_TELEMETRY_INTEGRATION=1
 bin/rails db:prepare
 bin/rails test test/integration/telemetry_investigation_test.rb

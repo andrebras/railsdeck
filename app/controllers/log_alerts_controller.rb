@@ -13,7 +13,7 @@ class LogAlertsController < ApplicationController
   def create
     @filter = Telemetry::LogFilter.new(params)
     @alert = Current.user.log_alerts.build(
-      params.require(:log_alert).permit(:name, :threshold).merge(filters: @filter.to_params.except(:before))
+      params.require(:log_alert).permit(:name, :threshold).merge(filters: @filter.to_params.except(:before, :after))
     )
 
     if @alert.save
@@ -23,5 +23,14 @@ class LogAlertsController < ApplicationController
     end
   rescue Telemetry::LogFilter::Invalid => error
     redirect_to logs_path, alert: error.message, status: :see_other
+  end
+
+  def update
+    alert = Current.user.log_alerts.find(params[:id])
+    enabled = params[:enabled]
+    return head :bad_request unless %w[true false].include?(enabled)
+
+    alert.update!(enabled: enabled == "true", state: "pending", last_evaluated_at: nil, last_count: nil, firing_since: nil)
+    redirect_to log_alerts_path, notice: enabled == "true" ? "Alert enabled." : "Alert paused.", status: :see_other
   end
 end

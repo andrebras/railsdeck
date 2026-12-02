@@ -1,0 +1,27 @@
+<% content_for :title, "Deployments · RailsDeck" %>
+<header class="page-header">
+  <h1>Deployments</h1>
+  <%= link_to "Set up release check", new_release_policy_path %>
+</header>
+
+<% if @deployments.empty? %>
+  <p class="notice">No deploys recorded. Send a deployment event from your CI pipeline.</p>
+<% else %>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th scope="col">Deployed at (UTC)</th><th scope="col">Service</th><th scope="col">Environment</th><th scope="col">Version</th></tr>
+      </thead>
+      <tbody>
+        <% @deployments.each do |deployment| %>
+          <tr>
+            <td class="timestamp"><%= deployment.deployed_at.utc.strftime("%Y-%m-%d %H:%M:%S") %></td>
+            <td><%= deployment.service %></td>
+            <td><%= deployment.environment %></td>
+            <td><%= link_to deployment.version, deployment_path(deployment) %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>

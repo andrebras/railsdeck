@@ -3,7 +3,10 @@ Rails.application.routes.draw do
   resources :logs, only: :index
   resources :traces, only: :show
   resources :saved_views, only: %i[ create destroy ]
-  resources :log_alerts, only: %i[ index new create ]
+  resources :deployments, only: %i[ index show create ]
+  resources :release_policies, only: %i[ new create ]
+  resources :metrics, only: :index
+  resources :log_alerts, only: %i[ index new create update ]
 
   get "up" => "rails/health#show", as: :rails_health_check
   root "logs#index"

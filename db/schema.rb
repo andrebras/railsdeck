@@ -10,9 +10,22 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_084800) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_091200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "deployments", force: :cascade do |t|
+    t.string "service", limit: 200, null: false
+    t.string "environment", limit: 100, null: false
+    t.string "version", limit: 200, null: false
+    t.string "external_id", limit: 200, null: false
+    t.datetime "deployed_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "stable_version", limit: 200
+    t.index ["deployed_at"], name: "index_deployments_on_deployed_at"
+    t.index ["service", "environment", "external_id"], name: "index_deployments_on_service_and_environment_and_external_id", unique: true
+  end
 
   create_table "log_alerts", force: :cascade do |t|
     t.bigint "user_id", null: false
@@ -25,8 +38,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_084800) do
     t.datetime "firing_since"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.boolean "enabled", default: true, null: false
+    t.datetime "last_delivery_at"
+    t.datetime "delivery_error_at"
+    t.datetime "notification_active_since"
     t.index ["user_id"], name: "index_log_alerts_on_user_id"
     t.check_constraint "threshold > 0", name: "log_alerts_threshold_positive"
+  end
+
+  create_table "release_policies", force: :cascade do |t|
+    t.string "service", limit: 200, null: false
+    t.string "environment", limit: 100, null: false
+    t.string "success_event", limit: 200, null: false
+    t.string "failure_event", limit: 200, null: false
+    t.string "heartbeat_event", limit: 200, null: false
+    t.integer "minimum_events", default: 20, null: false
+    t.decimal "maximum_increase", precision: 5, scale: 2, default: "5.0", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["service", "environment"], name: "index_release_policies_on_service_and_environment", unique: true
+    t.check_constraint "maximum_increase > 0::numeric AND maximum_increase <= 100::numeric", name: "release_policies_increase_percentage"
+    t.check_constraint "minimum_events > 0", name: "release_policies_minimum_events_positive"
   end
 
   create_table "saved_views", force: :cascade do |t|

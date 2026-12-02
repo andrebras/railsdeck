@@ -2,10 +2,13 @@ name: railsdeck
 
 services:
   web:
+    image: railsdeck:local
     build: .
-    environment:
+    environment: &web-env
       DATABASE_URL: postgresql://railsdeck:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/railsdeck
       CLICKHOUSE_URL: http://clickhouse:8123
+      PROMETHEUS_URL: http://prometheus:9090
+      RAILSDECK_DEPLOY_TOKEN: ${RAILSDECK_DEPLOY_TOKEN:-}
       CLICKHOUSE_PASSWORD: ${CLICKHOUSE_READER_PASSWORD:?Set CLICKHOUSE_READER_PASSWORD in .env}
       SECRET_KEY_BASE: ${SECRET_KEY_BASE:?Set SECRET_KEY_BASE in .env}
       RAILS_FORCE_SSL: ${RAILS_FORCE_SSL:-0}
@@ -79,7 +82,49 @@ services:
       - ./deploy/collector/config.yml:/etc/otelcol-contrib/railsdeck.yml:ro
     restart: unless-stopped
 
+
+  log-alerts:
+    image: railsdeck:local
+    command: ["./bin/rails", "runner", "script/log_alert_worker.rb"]
+    environment:
+      <<: *web-env
+      ALERTMANAGER_URL: http://alertmanager:9093
+      RAILSDECK_PUBLIC_URL: ${RAILSDECK_PUBLIC_URL:-http://localhost:3000}
+    depends_on:
+      web: {condition: service_healthy}
+      alertmanager: {condition: service_started}
+    restart: unless-stopped
+
+  prometheus:
+    image: prom/prometheus:v3.16.0
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=15d
+    ports:
+      - "127.0.0.1:9090:9090"
+    volumes:
+      - prometheus:/prometheus
+      - ./deploy/prometheus/config.yml:/etc/prometheus/prometheus.yml:ro
+      - ./deploy/prometheus/rules.yml:/etc/prometheus/rules.yml:ro
+    restart: unless-stopped
+
+  alertmanager:
+    image: prom/alertmanager:v0.34.2
+    command:
+      - --config.file=/etc/alertmanager/alertmanager.yml
+      - --storage.path=/alertmanager
+      - --cluster.listen-address=
+    ports:
+      - "127.0.0.1:9093:9093"
+    volumes:
+      - alertmanager:/alertmanager
+      - ${RAILSDECK_ALERTMANAGER_CONFIG:-./deploy/alertmanager/config.yml}:/etc/alertmanager/alertmanager.yml:ro
+    restart: unless-stopped
+
 volumes:
   postgres:
   clickhouse:
   collector:
+  prometheus:
+  alertmanager:

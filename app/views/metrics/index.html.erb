@@ -1,0 +1,24 @@
+<% content_for :title, "Metrics · RailsDeck" %>
+<header class="page-header"><h1>Metrics</h1></header>
+<h2>Scrape targets</h2>
+<% if @error %>
+  <p class="notice notice-error" role="alert"><%= @error %></p>
+<% elsif @targets.empty? %>
+  <p class="notice">Prometheus has no recent scrape results.</p>
+<% else %>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th scope="col">Job</th><th scope="col">Target</th><th scope="col">Scrape status</th></tr></thead>
+      <tbody>
+        <% @targets.each do |row| %>
+          <% labels = row.fetch("metric") %>
+          <tr>
+            <td><%= labels["job"].presence || "Unknown" %></td>
+            <td><%= labels["instance"].presence || "Unknown" %></td>
+            <td><%= row.fetch("value").last == "1" ? "Up" : "Down" %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>

@@ -11,4 +11,14 @@
       </rect>
     <% end %>
   </svg>
+  <% if @deployments.any? %>
+    <ul class="log-deployments" aria-label="Recent deploys in this time range">
+      <% @deployments.each do |deployment| %>
+        <li><time datetime="<%= deployment.deployed_at.iso8601 %>"><%= deployment.deployed_at.utc.strftime("%H:%M UTC") %></time>
+          <%= link_to "#{deployment.service} · #{deployment.version}",
+            logs_path(@filter.to_params.merge(service: deployment.service, environment: deployment.environment, version: deployment.version)) %>
+        </li>
+      <% end %>
+    </ul>
+  <% end %>
 </section>

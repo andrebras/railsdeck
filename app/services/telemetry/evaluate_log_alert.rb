@@ -18,6 +18,7 @@ module Telemetry
 
     def record(alert, now, count:, state:)
       alert.with_lock do
+        return unless alert.enabled
         return if alert.last_evaluated_at && alert.last_evaluated_at >= now
 
         firing_since = case state
