@@ -2,22 +2,27 @@
   <h2 id="volume-heading">Matching logs over time</h2>
   <p><%= number_with_delimiter(histogram.total) %> events · <%= number_with_precision(histogram.rate, precision: 2) %> per minute</p>
   <% max_count = [histogram.buckets.map(&:last).max, 1].max %>
-  <svg class="histogram" viewBox="0 0 <%= histogram.buckets.size * 12 %> 100" preserveAspectRatio="none"
-       aria-label="Log volume in <%= histogram.seconds %>-second buckets">
-    <% histogram.buckets.each_with_index do |(time, count), index| %>
-      <% height = count * 100.0 / max_count %>
-      <% if count.positive? %>
-        <% from = [time, @filter.from].max %>
-        <% to = [time + histogram.seconds, @filter.to].min %>
-        <% destination = logs_path(log_navigation(@filter, window: "1h", before: to.iso8601(6), after: from.iso8601(6))) %>
-        <a href="<%= destination %>" aria-label="<%= pluralize(count, "log") %> around <%= time.strftime("%H:%M:%S UTC") %>">
-          <rect x="<%= index * 12 %>" y="<%= 100 - height %>" width="10" height="<%= height %>">
-            <title><%= time.strftime("%H:%M:%S UTC") %> · <%= pluralize(count, "log") %></title>
-          </rect>
-        </a>
+  <div class="histogram-interactive">
+    <svg class="histogram" viewBox="0 0 <%= histogram.buckets.size * 12 %> 100" preserveAspectRatio="none" aria-hidden="true">
+      <% histogram.buckets.each_with_index do |(_time, count), index| %>
+        <% height = count * 100.0 / max_count %>
+        <rect x="<%= index * 12 %>" y="<%= 100 - height %>" width="10" height="<%= height %>" />
       <% end %>
-    <% end %>
-  </svg>
+    </svg>
+    <div class="histogram-hit-targets" aria-label="Filter logs by time bucket">
+      <% histogram.buckets.each do |time, count| %>
+        <% if count.positive? %>
+          <% from = [time, @filter.from].max %>
+          <% to = [time + histogram.seconds, @filter.to].min %>
+          <% label = "#{pluralize(count, 'log')} around #{time.strftime('%H:%M:%S UTC')}" %>
+          <%= link_to "", logs_path(log_navigation(@filter, window: "1h", before: to.iso8601(6), after: from.iso8601(6))),
+            aria: { label: label }, title: label %>
+        <% else %>
+          <span aria-hidden="true"></span>
+        <% end %>
+      <% end %>
+    </div>
+  </div>
   <div class="chart-times"><time datetime="<%= @filter.from.iso8601 %>"><%= @filter.from.strftime("%H:%M UTC") %></time>
     <time datetime="<%= @filter.to.iso8601 %>"><%= @filter.to.strftime("%H:%M UTC") %></time></div>
   <% if @deployments.any? %>

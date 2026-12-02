@@ -37,6 +37,12 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
     trace_href = css_select("a").find { |link| link["href"].start_with?(trace_path(trace_id)) }&.[]("href")
     assert trace_href, "The filtered log should link to its trace"
     assert_select "h2", text: "Matching logs over time"
+    assert_select ".histogram-hit-targets a[href*='after=']"
+    assert_select "a", text: "Surrounding logs"
+    get trace_href, headers: { "Turbo-Frame" => "log-trace-0" }
+    assert_response :success
+    assert_select "turbo-frame#log-trace-0", text: /RenderScreenshotJob/
+
     get logs_path, params: filters.merge(facet: "pattern")
     assert_response :success
     assert_select "h2", text: "Top message pattern values"
