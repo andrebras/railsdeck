@@ -4,7 +4,11 @@
   <h1>Create a log alert</h1>
 </header>
 
-<p>Count matching searchable logs over <%= Telemetry::LogFilter::WINDOWS.fetch(@filter.window).inspect %>.</p>
+<% if @metric %>
+  <p>Monitor the latest minute of <%= @metric.name %>.</p>
+<% else %>
+  <p>Count matching searchable logs over <%= Telemetry::LogFilter::WINDOWS.fetch(@filter.window).inspect %>.</p>
+<% end %>
 <% filters = @filter.to_params.except(:before, :window) %>
 <% if filters.empty? %>
   <p class="notice">The query includes all services and severities.</p>
@@ -21,6 +25,7 @@
   <p class="notice notice-error" role="alert"><%= @alert.errors.full_messages.to_sentence %></p>
 <% end %>
 <%= form_with model: @alert, class: "filters" do |form| %>
+  <% if @metric %><%= hidden_field_tag :log_metric_id, @metric.id %><% end %>
   <% @filter.to_params.except(:before, :after).each do |name, value| %>
     <%= hidden_field_tag name, value, id: nil %>
   <% end %>
@@ -29,8 +34,8 @@
     <%= form.text_field :name, required: true, maxlength: 80 %>
   </div>
   <div>
-    <%= form.label :threshold, "Fire at or above this count" %>
-    <%= form.number_field :threshold, min: 1, max: 1_000_000_000, required: true %>
+    <%= form.label :threshold, (@metric ? "Fire at or above this value" : "Fire at or above this count") %>
+    <%= form.number_field :threshold, min: (@metric ? 0.000001 : 1), step: (@metric ? 0.000001 : 1), max: 1_000_000_000, required: true %>
   </div>
   <%= form.submit "Create alert" %>
 <% end %>

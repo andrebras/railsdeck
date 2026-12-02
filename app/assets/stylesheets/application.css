@@ -114,3 +114,5 @@ dd { margin: 0 0 .4rem; }
 .delivery-error { color: var(--error); }
 .scope-links { display: flex; flex-wrap: wrap; gap: .85rem; }
 .service-connect { margin-top: 1.5rem; }
+.metric-series { display: block; width: clamp(8rem, 26vw, 19rem); height: 3rem; }
+.metric-series polyline { fill: none; stroke: var(--accent); stroke-width: 2; }

@@ -14,9 +14,12 @@
 <% else %>
   <div class="table-wrap">
     <table>
-      <thead><tr><th scope="col">Exception</th><th scope="col">Service and operation</th><th scope="col">Occurrences</th><th scope="col">Last seen (UTC)</th><th scope="col">Evidence</th></tr></thead>
+      <thead><tr><th scope="col">Exception</th><th scope="col">Service and operation</th><th scope="col">Occurrences</th><th scope="col">Last seen (UTC)</th><th scope="col">Evidence</th><th scope="col">State</th></tr></thead>
       <tbody>
         <% @groups.each do |group| %>
+          <% fingerprint = ExceptionResolution.fingerprint(group) %>
+          <% resolution = @resolutions[fingerprint] %>
+          <% regressed = resolution&.regressed?(group.fetch("last_seen")) %>
           <tr>
             <td>
               <details>
@@ -29,6 +32,13 @@
             <td><%= number_with_delimiter(group.fetch("occurrences")) %></td>
             <td><%= group.fetch("last_seen") %></td>
             <td><%= link_to "Latest trace", trace_path(group.fetch("trace_id"), @filter.to_params.merge(environment: group.fetch("environment"))) %></td>
+            <td>
+              <%= resolution ? (regressed ? "Regressed" : "Resolved") : "Open" %>
+              <% if Current.user.operator? && (resolution.nil? || regressed) %>
+                <% token = Rails.application.message_verifier(:exception_resolution).generate(fingerprint, expires_in: 15.minutes) %>
+                <%= button_to "Mark resolved", resolve_errors_path, class: "secondary", params: @filter.to_params.merge(token: token) %>
+              <% end %>
+            </td>
           </tr>
         <% end %>
       </tbody>

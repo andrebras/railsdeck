@@ -1,0 +1,26 @@
+rule_files:
+  - ../../deploy/prometheus/rules.yml
+
+evaluation_interval: 30s
+
+tests:
+  - interval: 30s
+    input_series:
+      - series: 'up{job="otel-collector",instance="collector:8888"}'
+        values: "1 0 0 0 0 0 1"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: RailsDeckCollectorUnavailable
+      - eval_time: 2m30s
+        alertname: RailsDeckCollectorUnavailable
+        exp_alerts:
+          - exp_labels:
+              instance: collector:8888
+              job: otel-collector
+              service: railsdeck
+              severity: critical
+            exp_annotations:
+              summary: RailsDeck Collector metrics are unavailable
+              description: The OpenTelemetry Collector has been unreachable by Prometheus for two minutes.
+      - eval_time: 3m
+        alertname: RailsDeckCollectorUnavailable

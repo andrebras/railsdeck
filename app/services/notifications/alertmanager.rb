@@ -16,7 +16,7 @@ module Notifications
                   service: rule.filters.fetch("service", "all"),
                   environment: rule.filters.fetch("environment", "all") },
         annotations: { summary: rule.name,
-                       description: "#{rule.last_count || 'Unknown number of'} matching searchable logs (threshold #{rule.threshold})" },
+                       description: notification_details(rule) },
         startsAt: starts_at.utc.iso8601(6),
         endsAt: ends_at.utc.iso8601(6)
       }
@@ -46,10 +46,17 @@ module Notifications
       uri
     end
 
+    def notification_details(rule)
+      if rule.log_metric_id
+        "#{rule.log_metric.name}: #{rule.last_metric_value || 'no recent sample'} (threshold #{rule.threshold.to_s('F')})"
+      else
+        "#{rule.last_count || 'Unknown number of'} matching searchable logs (threshold #{rule.threshold.to_s('F')})"
+      end
+    end
+
     def investigation_url(rule)
       url = @public_url.dup
-      url.path = url.path.chomp("/") + "/logs"
-      url.query = URI.encode_www_form(rule.filters.merge("before" => rule.last_evaluated_at&.iso8601(6)).compact)
+      url.path = url.path.chomp("/") + "/log_alerts/#{rule.id}"
       url.to_s
     end
   end

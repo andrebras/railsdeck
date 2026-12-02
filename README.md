@@ -124,3 +124,11 @@ docker compose exec web bin/rails 'railsdeck:access[viewer@example.com,viewer,st
 ```
 
 Operators can configure rules and view all environments. Viewers can investigate their allowed environments. Use distinct OTLP credentials and deployments when different organisations must be isolated.
+
+To alert on a log-derived metric, open the metric and choose **Create metric alert**. The rule evaluates its latest completed minute. Missing or stale points are shown as **Awaiting samples**. Matching-log count rules continue to use searchable logs.
+
+To preview a different retention period for searchable logs, run `./script/configure_log_retention DAYS`. Add `--apply` to update ClickHouse's TTL. A shorter period can expire existing rows during merges. Archive and metric-input expiration are configured separately.
+
+See the [Rails onboarding guide](docs/onboarding/rails.md) for request, job, SQL, and log correlation setup.
+
+The [pilot checklist](docs/pilot.md) covers the evidence needed before replacing an existing monitoring workflow.

@@ -1,0 +1,15 @@
+<% content_for :title, "Log alert · RailsDeck" %>
+<header class="page-header">
+  <%= link_to "Log alerts", log_alerts_path %>
+  <h1><%= @alert.name %></h1>
+</header>
+<p><strong><%= @alert.enabled? ? @alert.label : "Paused" %></strong> · threshold <%= @alert.threshold.to_s("F") %></p>
+<% if @alert.log_metric %>
+  <p>Latest evaluated value <%= @alert.last_metric_value || "—" %></p>
+<% else %>
+  <p>Matching events <%= @alert.last_count || "—" %></p>
+<% end %>
+<%= link_to "Inspect related logs", logs_path(@alert.filters.merge("before" => @alert.last_evaluated_at&.iso8601(6)).compact) %>
+<% if @alert.log_metric && @alert.user == Current.user %>
+  <%= link_to "View metric", log_metric_path(@alert.log_metric) %>
+<% end %>

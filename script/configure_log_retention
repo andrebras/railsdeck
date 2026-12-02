@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+cd "$(dirname "$0")/.."
+days=${1:-}
+mode=${2:-}
+if [[ ! "$days" =~ ^([1-9]|[12][0-9]|30)$ || ( -n "$mode" && "$mode" != --apply ) || $# -gt 2 ]]; then
+  printf '%s\n' 'Usage: script/configure_log_retention DAYS [--apply]' >&2
+  exit 2
+fi
+
+query() {
+  docker compose exec -T clickhouse /bin/sh -ec \
+    'clickhouse-client --user railsdeck_admin --password "$CLICKHOUSE_PASSWORD" --query "$1"' railsdeck "$1"
+}
+
+query "SELECT count() AS records_older_than_limit FROM railsdeck.otel_logs WHERE Timestamp < now() - INTERVAL $days DAY"
+if [[ "$mode" == --apply ]]; then
+  query "ALTER TABLE railsdeck.otel_logs MODIFY TTL toDateTime(Timestamp) + INTERVAL $days DAY"
+  printf 'Searchable logs now have a %s-day retention policy. Expiration takes effect during ClickHouse merges.\n' "$days"
+else
+  printf 'Preview only. Add --apply to change retention. A shorter policy can permanently expire existing rows.\n'
+fi

@@ -3,6 +3,7 @@
   <%= link_to "All log metrics", log_metrics_path %>
   <h1><%= @metric.name %></h1>
   <p><%= LogMetric::AGGREGATIONS.fetch(@metric.aggregation) %><% if @metric.value_attribute.present? %> · <code><%= @metric.value_attribute %></code><% end %> · latest hour</p>
+  <%= link_to "Create metric alert", new_log_alert_path(log_metric_id: @metric.id) %>
   <%= link_to "Matching searchable logs", logs_path(@metric.filters.merge(window: "1h")) %>
 </header>
 

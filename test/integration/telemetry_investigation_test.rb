@@ -37,6 +37,9 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
     trace_href = css_select("a").find { |link| link["href"].start_with?(trace_path(trace_id)) }&.[]("href")
     assert trace_href, "The filtered log should link to its trace"
     assert_select "h2", text: "Matching logs over time"
+    get logs_path, params: filters.merge(facet: "pattern")
+    assert_response :success
+    assert_select "h2", text: "Top message pattern values"
     assert_select "dt", text: "error_code"
     assert_select "dt", text: "authorization", count: 0
     assert_not_includes response.body, "demo-private-marker"
@@ -68,6 +71,15 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
     get errors_path(service: "screenshot-demo", environment: "development")
     assert_response :success
     assert_select "summary", text: "BrowserTimeout"
+    token = css_select("form[action='#{resolve_errors_path}'] input[name='token']").first&.[]("value")
+    assert token
+    post resolve_errors_path, params: { token: token }
+    assert_redirected_to errors_path
+    assert AuditEvent.exists?(actor: users(:one), action: "exception_resolved")
+
+    get errors_path(service: "screenshot-demo", environment: "development")
+    assert_select "td", text: /Resolved/
+
     assert AuditEvent.exists?(actor: users(:one), action: "log_alert_created", record_id: alert.id)
 
     viewer = users(:two)
@@ -135,6 +147,14 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
     get log_metric_path(metric)
     assert_response :success
     assert_select "h1", text: "Render time"
+    post log_alerts_path, params: { log_metric_id: metric.id, log_alert: { name: "Slow renders", threshold: "129.5" } }
+    assert_redirected_to log_alerts_path
+    alert = users(:one).log_alerts.find_by!(name: "Slow renders")
+    Telemetry::EvaluateLogAlert.new.call(alert, now: now)
+    assert_equal "firing", alert.reload.state
+    assert_in_delta 130, alert.last_metric_value
+    Telemetry::EvaluateLogAlert.new.call(alert, now: now + 5.minutes)
+    assert_equal "awaiting_samples", alert.reload.state
   end
 
   private
@@ -172,7 +192,7 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
   def assert_prometheus_scrape
     deadline = Process.clock_gettime(Process::CLOCK_MONOTONIC) + 22
     loop do
-      available = Metrics::Targets.new.call.any? do |target|
+      available = Metrics::Prometheus.new.targets.any? do |target|
         target.dig("metric", "job") == "otlp-metrics" && target.fetch("value").last == "1"
       end
       break if available
@@ -184,6 +204,9 @@ class TelemetryInvestigationTest < ActionDispatch::IntegrationTest
     get metrics_path
     assert_response :success
     assert_select "td", text: "otlp-metrics"
+    get metric_path("kubernetes")
+    assert_response :success
+    assert_select "h2", text: "Available replicas"
   end
 
   def wait_for_export(trace_id, filters)

@@ -1,0 +1,38 @@
+<% content_for :title, "#{@dashboard.fetch(:title)} · RailsDeck" %>
+<header class="page-header">
+  <%= link_to "Back to metrics", metrics_path %>
+  <h1><%= @dashboard.fetch(:title) %></h1>
+</header>
+
+<% if @error %>
+  <p class="notice notice-error" role="alert"><%= @error %></p>
+<% else %>
+  <p><%= @start_time.utc.strftime("%H:%M") %> to <%= @end_time.utc.strftime("%H:%M UTC") %></p>
+  <% @panels.each do |name, series| %>
+    <section>
+      <h2><%= name %></h2>
+      <% if series.empty? %>
+        <p class="notice">No matching time series. Check the integration and its labels in Prometheus.</p>
+      <% else %>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th scope="col">Target</th><th scope="col">Latest sample</th><th scope="col">Last hour</th></tr></thead>
+            <tbody>
+              <% series.each do |line| %>
+                <tr>
+                  <td><%= line.label %></td>
+                  <td><%= line.value.nil? ? "—" : number_with_precision(line.value, precision: 2) %></td>
+                  <td>
+                    <svg class="metric-series" viewBox="0 0 310 100" role="img" aria-label="Recent values for <%= line.label %>">
+                      <% line.segments.each do |segment| %><polyline points="<%= segment %>" /><% end %>
+                    </svg>
+                  </td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    </section>
+  <% end %>
+<% end %>

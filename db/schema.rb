@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_02_094500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_02_095500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -37,11 +37,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_094500) do
     t.index ["service", "environment", "external_id"], name: "index_deployments_on_service_and_environment_and_external_id", unique: true
   end
 
+  create_table "exception_resolutions", force: :cascade do |t|
+    t.string "fingerprint", limit: 64, null: false
+    t.datetime "resolved_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["fingerprint"], name: "index_exception_resolutions_on_fingerprint", unique: true
+  end
+
   create_table "log_alerts", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.string "name", limit: 80, null: false
     t.jsonb "filters", default: {}, null: false
-    t.integer "threshold", null: false
+    t.decimal "threshold", precision: 18, scale: 6, null: false
     t.string "state", default: "pending", null: false
     t.bigint "last_count"
     t.datetime "last_evaluated_at"
@@ -52,8 +60,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_094500) do
     t.datetime "last_delivery_at"
     t.datetime "delivery_error_at"
     t.datetime "notification_active_since"
+    t.bigint "log_metric_id"
+    t.float "last_metric_value"
+    t.index ["log_metric_id"], name: "index_log_alerts_on_log_metric_id"
     t.index ["user_id"], name: "index_log_alerts_on_user_id"
-    t.check_constraint "threshold > 0", name: "log_alerts_threshold_positive"
+    t.check_constraint "threshold > 0::numeric", name: "log_alerts_threshold_positive"
   end
 
   create_table "log_metric_points", force: :cascade do |t|
@@ -139,6 +150,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_02_094500) do
   end
 
   add_foreign_key "audit_events", "users", column: "actor_id", on_delete: :nullify
+  add_foreign_key "log_alerts", "log_metrics", on_delete: :cascade
   add_foreign_key "log_alerts", "users"
   add_foreign_key "log_metric_points", "log_metrics"
   add_foreign_key "log_metrics", "users"

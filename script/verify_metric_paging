@@ -1,0 +1,83 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo=$(cd "$(dirname "$0")/.." && pwd)
+scratch=$(mktemp -d)
+pids=()
+cleanup() {
+  result=$?
+  if (( result )); then
+    for log in am.log prom.log receiver.log; do
+      if [[ -f "$scratch/$log" ]]; then tail -20 "$scratch/$log"; fi
+    done
+  fi
+  for pid in "${pids[@]}"; do kill "$pid" 2>/dev/null || true; done
+  for pid in "${pids[@]}"; do wait "$pid" 2>/dev/null || true; done
+  rm -rf "$scratch"
+}
+trap cleanup EXIT
+
+# This drill starts only a local receiver, Prometheus, and Alertmanager.
+# The separate promtool test checks the actual two-minute production hold time.
+sed 's/for: 2m/for: 2s/' "$repo/deploy/prometheus/rules.yml" > "$scratch/rules.yml"
+cat > "$scratch/alertmanager.yml" <<'YAML'
+route:
+  receiver: smoke
+  group_wait: 0s
+  group_interval: 1s
+receivers:
+  - name: smoke
+    webhook_configs:
+      - url: http://127.0.0.1:19877/notify
+YAML
+cat > "$scratch/prometheus.yml" <<'YAML'
+global:
+  scrape_interval: 1s
+  evaluation_interval: 1s
+rule_files: ["rules.yml"]
+alerting:
+  alertmanagers:
+    - static_configs:
+        - targets: ["127.0.0.1:19875"]
+scrape_configs:
+  - job_name: otel-collector
+    static_configs:
+      - targets: ["127.0.0.1:19878"]
+YAML
+
+python3 - "$scratch/received.json" > "$scratch/receiver.log" 2>&1 <<'PY' &
+import json
+import sys
+from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
+
+
+class Receiver(BaseHTTPRequestHandler):
+    def do_POST(self):
+        message = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
+        for alert in message.get("alerts", []):
+            if alert.get("status") == "firing" and alert.get("labels", {}).get("alertname") == "RailsDeckCollectorUnavailable":
+                Path(sys.argv[1]).write_text(json.dumps(alert))
+        self.send_response(204)
+        self.end_headers()
+
+
+HTTPServer(("127.0.0.1", 19877), Receiver).serve_forever()
+PY
+pids+=("$!")
+"${ALERTMANAGER_BIN:-alertmanager}" --config.file="$scratch/alertmanager.yml" --storage.path="$scratch/am-data" \
+  --web.listen-address=127.0.0.1:19875 --cluster.listen-address= > "$scratch/am.log" 2>&1 &
+pids+=("$!")
+"${PROMETHEUS_BIN:-prometheus}" --config.file="$scratch/prometheus.yml" --storage.tsdb.path="$scratch/prom-data" \
+  --web.listen-address=127.0.0.1:19876 > "$scratch/prom.log" 2>&1 &
+pids+=("$!")
+
+for attempt in {1..20}; do
+  if [[ -s "$scratch/received.json" ]]; then
+    printf 'Verified a collector outage notification without Rails or ClickHouse.\n'
+    exit 0
+  fi
+  sleep 1
+done
+printf 'The local webhook did not receive the expected alert.\n' >&2
+exit 1

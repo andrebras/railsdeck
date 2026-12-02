@@ -8,6 +8,12 @@
     <%= form.label :q, "Message contains" %>
     <%= form.search_field :q, value: @filter&.text, maxlength: 300 %>
   </div>
+  <% if @filter&.pattern %>
+    <div>
+      <%= form.label :pattern, "Message pattern" %>
+      <%= form.text_field :pattern, value: @filter.pattern, maxlength: 600 %>
+    </div>
+  <% end %>
   <div>
     <%= form.label :service %>
     <%= form.text_field :service, value: @filter&.service, maxlength: 200 %>
@@ -99,8 +105,8 @@
 
 <% if @live && @filter %>
   <p>Refreshes every five seconds and shows up to 100 matching stored logs.</p>
-  <%= turbo_frame_tag "log-results", src: logs_path(@filter.to_params.except(:before, :after).merge(live: "1")),
-      data: { controller: "log-tail" }, target: "_top" do %>
+  <% frame_source = logs_path(@filter.to_params.except(:before, :after).merge(live: "1")) unless turbo_frame_request? %>
+  <%= turbo_frame_tag "log-results", src: frame_source, data: { controller: "log-tail" }, target: "_top" do %>
     <%= render "results" %>
   <% end %>
 <% else %>

@@ -9,7 +9,19 @@ module Telemetry
       coalesce(nullIf(ResourceAttributes['deployment.environment.name'], ''), ResourceAttributes['deployment.environment'])
     SQL
 
-    attr_reader :window, :service, :environment, :severity, :text, :event, :version, :attribute, :value, :from, :to, :allowed_environments
+    PATTERN = <<~'SQL'.squish.freeze
+      replaceRegexpAll(
+        replaceRegexpAll(
+          substringUTF8(Body, 1, 150),
+          '(?i)[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}|[a-f0-9]{24,}',
+          '<id>'
+        ),
+        '[0-9]+',
+        '<n>'
+      )
+    SQL
+
+    attr_reader :window, :service, :environment, :severity, :text, :pattern, :event, :version, :attribute, :value, :from, :to, :allowed_environments
 
     def initialize(parameters, now: Time.current, allowed_environments: nil)
       @allowed_environments = allowed_environments
@@ -17,6 +29,7 @@ module Telemetry
       @service = field(parameters, :service, 200)
       @environment = field(parameters, :environment, 100)
       @severity = field(parameters, :severity, 5)
+      @pattern = field(parameters, :pattern, 600)
       @text = field(parameters, :q, 300)
       @version = field(parameters, :version, 200)
       @event = field(parameters, :event, 200)
@@ -72,6 +85,10 @@ module Telemetry
         bindings[:severity] = SEVERITIES.fetch(@severity)
         bindings[:next_severity] = bindings[:severity] + 4
       end
+      if @pattern
+        predicates << "#{PATTERN} = {pattern:String}"
+        bindings[:pattern] = @pattern
+      end
       if @text
         predicates << "positionCaseInsensitiveUTF8(Body, {text:String}) > 0"
         bindings[:text] = @text
@@ -95,7 +112,7 @@ module Telemetry
 
     def to_params
       { window: @window, service: @service, environment: @environment, severity: @severity,
-        q: @text, event: @event, version: @version, attribute: @attribute, value: @value, before: @to.iso8601(6), after: @after && @from.iso8601(6) }.compact
+        q: @text, pattern: @pattern, event: @event, version: @version, attribute: @attribute, value: @value, before: @to.iso8601(6), after: @after && @from.iso8601(6) }.compact
     end
 
     private
