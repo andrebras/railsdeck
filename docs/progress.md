@@ -27,3 +27,5 @@ Initial scope includes application monitoring, log operations and release checks
 - 2026-12-02 — Native integration passed 29 tests and 166 assertions, including a decimal-threshold alert on a log-derived metric, exception resolution, and infrastructure dashboard rendering. Chromium verified sign-in, log search, trace drilldown, live refresh, and mobile width. Prometheus rule tests and an independent webhook drill passed.
 
 - 2026-12-02 — Native tests passed 30 tests and 174 assertions. A Rails JSON line reached ClickHouse with its event name and trace ID after redaction. Scoped routing kept the error with its three-day retention, excluded the non-error from search, and left both events available to log metrics. Chromium verified the service-first onboarding and investigation flow.
+
+- 2026-12-02 — Verified the Rails onboarding initializer with real OpenTelemetry Ruby instrumentation and an Active Job span using the job class name.

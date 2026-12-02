@@ -20,12 +20,16 @@ Add an initializer such as `config/initializers/telemetry.rb`.
 ```ruby
 require "opentelemetry/sdk"
 require "opentelemetry/exporter/otlp"
+require "opentelemetry/instrumentation/rack"
+require "opentelemetry/instrumentation/action_pack"
+require "opentelemetry/instrumentation/active_record"
+require "opentelemetry/instrumentation/active_job"
 
 OpenTelemetry::SDK.configure do |config|
   config.use "OpenTelemetry::Instrumentation::Rack"
   config.use "OpenTelemetry::Instrumentation::ActionPack"
   config.use "OpenTelemetry::Instrumentation::ActiveRecord"
-  config.use "OpenTelemetry::Instrumentation::ActiveJob"
+  config.use "OpenTelemetry::Instrumentation::ActiveJob", span_naming: :job_class
 end
 ```
 
@@ -39,7 +43,7 @@ OTEL_EXPORTER_OTLP_HEADERS=Authorization=Bearer%20YOUR_TOKEN
 OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf
 ```
 
-Make a request and run a background job. Check **Services** for incoming spans, then inspect the operation list and its trace. Verify that errors record an OTLP exception event with `exception.type`, and keep sensitive payloads and SQL parameters out of telemetry at the source.
+For a short staging check, set `OTEL_TRACES_SAMPLER=always_on` so the expected trace is captured. Make a request and run a background job. Check **Services** for incoming spans, then inspect the operation list and its trace. Verify that errors record an OTLP exception event with `exception.type`, and keep sensitive payloads and SQL parameters out of telemetry at the source.
 
 ## Add logs
 
